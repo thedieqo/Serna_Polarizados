@@ -173,7 +173,7 @@ inventario = Table(
     Column('tecnologia_id', String, nullable=False),
     Column('opacidad_id', String, nullable=False),
     Column('material', String, nullable=False),
-    Column('disponible_cm', Integer, nullable=False),
+    Column('disponible_cm', Integer, nullable=True),
     CheckConstraint('disponible_cm >= 0', name='inventario_no_negativo'),
 )
 inventario_movimientos = Table(

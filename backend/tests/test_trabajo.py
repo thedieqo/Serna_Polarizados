@@ -98,3 +98,13 @@ class TrabajoTests(TestCase):
                 with patch('app.core.auth.acceso_sede',return_value=False):
                     self.assertEqual(client.get('/api/v1/mi-trabajo/buscar?placa=ABC123',headers={'X-Rol':'instalador','X-Sede':'cali'}).status_code,403)
         finally: app.dependency_overrides.clear()
+
+    def test_confirmacion_con_saldo_pendiente_no_duplica_consumo(self):
+        from app.services.inventario import consultar
+        self.db.execute(update(inventario).values(disponible_cm=None));self.db.commit()
+        p=self.solicitud(metros='3.00')
+        self.ejecutar(p)
+        self.assertTrue(self.ejecutar(p)['repetido'])
+        item=next(i for i in consultar(self.db)['items'] if i['sku']=='ultra_hd:35:polarizado')
+        self.assertIsNone(item['disponible_m'])
+        self.assertEqual(item['consumido_m'],3)

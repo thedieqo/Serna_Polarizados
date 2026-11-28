@@ -91,7 +91,7 @@ def confirmar(db, email, solicitud):
     ahora = datetime.now(timezone.utc)
     db.execute(insert(confirmaciones).values(id=str(solicitud.id), instalacion_id=venta['id'], trabajador_id=persona['id'], solicitud_hash=huella, created_at=ahora))
     for sku, cm in sorted(consumos.items()):
-        r = db.execute(update(inventario).where(inventario.c.sku == sku, inventario.c.disponible_cm >= cm).values(disponible_cm=inventario.c.disponible_cm-cm))
+        r = db.execute(update(inventario).where(inventario.c.sku == sku, ((inventario.c.disponible_cm.is_(None)) | (inventario.c.disponible_cm >= cm))).values(disponible_cm=inventario.c.disponible_cm-cm))
         if r.rowcount != 1: raise TrabajoError('No hay material suficiente para los metros ingresados. Revisa el corte y el inventario.')
         db.execute(insert(inventario_movimientos).values(sku=sku, instalacion_id=venta['id'], confirmacion_id=str(solicitud.id), cantidad_cm=-cm, motivo=f'Corte confirmado · {persona["nombre"]}'))
     db.execute(insert(realizados), nuevos)

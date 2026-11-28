@@ -80,6 +80,9 @@ def _payload() -> dict:
 def _seed_catalogos(db: Session) -> None:
     from app.services.inventario import inicializar
     inicializar(db)
+    from app.db.registro_tables import inventario
+    from sqlalchemy import update
+    db.execute(update(inventario).values(disponible_cm=20000))
     db.execute(
         insert(catalogo_tecnologias_polarizado),
         [
