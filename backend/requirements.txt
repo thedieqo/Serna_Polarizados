@@ -10,3 +10,5 @@ python-dotenv>=1.0.1
 psycopg2-binary>=2.9.10
 # Verificación JWT/JWKS de Supabase Auth (incluye cryptography)
 PyJWT[crypto]>=2.10,<3
+# Miniaturas privadas para evitar descargar fotos originales en el directorio.
+Pillow>=11.0,<13

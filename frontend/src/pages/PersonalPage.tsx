@@ -1,33 +1,37 @@
 import {useEffect,useState} from 'react'
 import api from '../services/api'
+import {leerPersonal,guardarPersonal,limpiarPersonal} from '../services/personalCache'
 import {useAuth} from '../context/AuthContext'
 import {fotoPersonal,prepararFoto} from '../services/fotosPersonal'
 import {errorSoporte} from '../components/soporte/Conversacion'
 import './gerencia.css'
 import './personal.css'
 type Datos={nombres:string;apellidos:string;documento:string;telefono:string;grupo_sanguineo:string;eps:string;capacidades:string[];contacto_emergencia:string;telefono_emergencia:string}
-type Persona={id:string;nombre:string;nombre_corto:string;email:string;perfil:string;sede:string|null;estado:string;revision:number;listo_para_activar?:boolean;foto:boolean;telefono:string;capacidades:string[];datos?:Datos;archivos?:string[];faltantes?:string[]}
+type Persona={id:string;nombre:string;nombre_corto:string;email:string;perfil:string;sede:string|null;estado:string;revision:number;listo_para_activar?:boolean;foto:boolean;foto_mini?:string;telefono:string;capacidades:string[];datos?:Datos;archivos?:string[];faltantes?:string[]}
 type Catalogo={sedes:{id:string;nombre:string}[];capacidades:string[];perfiles:Record<string,string>;gerente:boolean}
 type Traslado={id:string;nombre:string;origen:string;destino:string;motivo:string;estado:string;solicitante:string;resuelto_por?:string;respuesta?:string;created_at:string}
+type EquipoRespuesta={catalogo:Catalogo;empleados?:Persona[];traslados?:Traslado[];hay_mas:boolean}
 const vacio:Datos={nombres:'',apellidos:'',documento:'',telefono:'',grupo_sanguineo:'',eps:'',capacidades:[],contacto_emergencia:'',telefono_emergencia:''}
 const base='/personal'
 function Foto({p}:{p:Persona}){
  const {email,rol}=useAuth()
  const [url,setUrl]=useState('')
- useEffect(()=>{let activo=true;setUrl('');if(p.foto)void fotoPersonal(`${email}:${rol}:${sessionStorage.getItem('serna-sede')}:${p.id}:${p.revision}`,p.id).then(url=>{if(activo)setUrl(url)}).catch(()=>{});return()=>{activo=false}},[p.id,p.foto,p.revision,email,rol])
- return url?<img className="personal-foto" src={url} alt={`Foto de ${p.nombre_corto}`}/>:<span className="personal-foto personal-iniciales" aria-label="Sin foto">{p.nombre_corto.split(' ').slice(0,2).map(n=>n[0]).join('')}</span>
+ useEffect(()=>{let activo=true;setUrl('');if(p.foto&&!p.foto_mini)void fotoPersonal(`${email}:${rol}:${sessionStorage.getItem('serna-sede')}:${p.id}:${p.revision}`,p.id).then(url=>{if(activo)setUrl(url)}).catch(()=>{});return()=>{activo=false}},[p.id,p.foto,p.revision,p.foto_mini,email,rol])
+ return (p.foto_mini||url)?<img className="personal-foto" src={p.foto_mini||url} alt={`Foto de ${p.nombre_corto}`}/>:<span className="personal-foto personal-iniciales" aria-label="Sin foto">{p.nombre_corto.split(' ').slice(0,2).map(n=>n[0]).join('')}</span>
 }
 export default function PersonalPage({sedeInicial='',sedeFija=false,alCambiar}:{sedeInicial?:string;sedeFija?:boolean;alCambiar?:()=>void}){
- const [cat,setCat]=useState<Catalogo|null>(null),[sede,setSede]=useState(sedeInicial),[vista,setVista]=useState('equipo'),[lista,setLista]=useState<Persona[]>([]),[traslados,setTraslados]=useState<Traslado[]>([]),[seleccion,setSeleccion]=useState<Persona|null>(null),[datos,setDatos]=useState<Datos>(vacio),[error,setError]=useState(''),[mensaje,setMensaje]=useState(''),[busy,setBusy]=useState(false),[cargando,setCargando]=useState(false),[refresh,setRefresh]=useState(0),[pagina,setPagina]=useState(0),[hayMas,setHayMas]=useState(false),[q,setQ]=useState(''),[buscar,setBuscar]=useState(''),[motivo,setMotivo]=useState(''),[nuevo,setNuevo]=useState(false)
+ const {email,rol}=useAuth()
+ const clave=(s:string,v:string,p:number,b:string)=>`${email}:${rol}:${s}:${v}:${p}:${b}`
+ const inicial=leerPersonal<EquipoRespuesta>(clave(sedeInicial,'equipo',0,''))
+ const [cat,setCat]=useState<Catalogo|null>(inicial?.catalogo||null),[sede,setSede]=useState(sedeInicial),[vista,setVista]=useState('equipo'),[lista,setLista]=useState<Persona[]>(inicial?.empleados||[]),[traslados,setTraslados]=useState<Traslado[]>([]),[seleccion,setSeleccion]=useState<Persona|null>(null),[datos,setDatos]=useState<Datos>(vacio),[error,setError]=useState(''),[mensaje,setMensaje]=useState(''),[busy,setBusy]=useState(false),[cargando,setCargando]=useState(!inicial),[refresh,setRefresh]=useState(0),[pagina,setPagina]=useState(0),[hayMas,setHayMas]=useState(false),[q,setQ]=useState(''),[buscar,setBuscar]=useState(''),[motivo,setMotivo]=useState(''),[nuevo,setNuevo]=useState(false)
  const [alta,setAlta]=useState({nombre:'',email:'',perfil:'instalador',sede:sedeInicial}),[peticion,setPeticion]=useState<Persona|null>(null),[destino,setDestino]=useState(''),[resolucion,setResolucion]=useState<Traslado|null>(null)
- useEffect(()=>{void api.get(base+'/catalogo').then(r=>setCat(r.data)).catch(e=>setError(errorSoporte(e)))},[])
  useEffect(()=>{setSede(sedeInicial);setPagina(0)},[sedeInicial])
- useEffect(()=>{let activo=true;setCargando(true);setError('');setLista([]);setTraslados([]);void api.get(base+(vista==='traslados'?'/traslados':'/empleados'),{params:{sede:sede||undefined,offset:pagina*50,q:buscar,disponibles:vista==='disponibles'}}).then(r=>{if(activo){setLista(r.data.empleados||[]);setTraslados(r.data.traslados||[]);setHayMas(r.data.hay_mas)}}).catch(e=>{if(activo)setError(errorSoporte(e))}).finally(()=>{if(activo)setCargando(false)});return()=>{activo=false}},[sede,vista,pagina,buscar,refresh])
+ useEffect(()=>{let activo=true;const key=clave(sede,vista,pagina,buscar);const cached=leerPersonal<EquipoRespuesta>(key);setCargando(!cached);setError('');setLista(cached?.empleados||[]);setTraslados(cached?.traslados||[]);void api.get(base+(vista==='traslados'?'/traslados':'/empleados'),{params:{sede:sede||undefined,offset:pagina*50,q:buscar,disponibles:vista==='disponibles'}}).then(r=>{if(activo){guardarPersonal(key,r.data);if(r.data.catalogo)setCat(r.data.catalogo);else void api.get(base+'/catalogo').then(c=>{if(activo)setCat(c.data)}).catch(()=>{});setLista(r.data.empleados||[]);setTraslados(r.data.traslados||[]);setHayMas(r.data.hay_mas)}}).catch(e=>{if(activo){limpiarPersonal();setLista([]);setTraslados([]);setError(errorSoporte(e))}}).finally(()=>{if(activo)setCargando(false)});return()=>{activo=false}},[sede,vista,pagina,buscar,refresh,email,rol])
  const sinGuardar=!!seleccion&&JSON.stringify(datos)!==JSON.stringify({...vacio,...seleccion.datos})
  const sedeNombre=(id:string|null)=>cat?.sedes.find(s=>s.id===id)?.nombre||'Equipo general'
- async function accion(fn:()=>Promise<void>,refrescar=true){setBusy(true);setError('');setMensaje('');try{await fn();if(refrescar){setRefresh(v=>v+1);alCambiar?.()}}catch(e){setError(errorSoporte(e))}finally{setBusy(false)}}
- function actualizar(p:Persona){setSeleccion(p);setDatos({...vacio,...p.datos});setAlta({nombre:p.nombre,email:p.email,perfil:p.perfil,sede:p.sede||''});setMotivo('')}
- async function abrir(p:Persona){await accion(async()=>{const r=await api.get(`${base}/empleados/${p.id}`);actualizar(r.data);setNuevo(false)},false)}
+ async function accion(fn:()=>Promise<void>,refrescar=true){setBusy(true);setError('');setMensaje('');try{await fn();if(refrescar){limpiarPersonal();setRefresh(v=>v+1);alCambiar?.()}}catch(e){setError(errorSoporte(e))}finally{setBusy(false)}}
+ function actualizar(p:Persona){setSeleccion(prev=>({...p,foto_mini:p.foto_mini||(prev?.id===p.id?prev.foto_mini:undefined)}));setDatos({...vacio,...p.datos});setAlta({nombre:p.nombre,email:p.email,perfil:p.perfil,sede:p.sede||''});setMotivo('')}
+ async function abrir(p:Persona){if(p.datos){actualizar(p);setNuevo(false);return}await accion(async()=>{const r=await api.get(`${base}/empleados/${p.id}`);actualizar(r.data);setNuevo(false)},false)}
  async function guardar(){if(!seleccion)return;await accion(async()=>{const r=await api.put(`${base}/empleados/${seleccion.id}/ficha`,{...datos,revision:seleccion.revision,motivo:motivo.trim()||'Actualización de ficha'});actualizar(r.data);setMensaje('Ficha guardada.')})}
  async function estado(){if(!seleccion)return;await accion(async()=>{const r=await api.put(`${base}/empleados/${seleccion.id}/estado`,{activo:seleccion.estado!=='activo',revision:seleccion.revision,motivo:motivo.trim()||(seleccion.estado==='activo'?'Desactivación por Gerencia':'Datos revisados por Gerencia')});actualizar(r.data);setMensaje(r.data.estado==='activo'?'Empleado activo en su sede.':'Empleado desactivado. Conservamos su historial.')})}
  async function subir(tipo:string,file:File){if(!seleccion)return;await accion(async()=>{if(tipo==='foto')file=await prepararFoto(file);if(file.size>(tipo==='foto'?2:8)*1024*1024)throw {detail:'Máximo 2 MB para foto y 8 MB para documentos.'};const contenido=await new Promise<string>((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.onerror=reject;reader.readAsDataURL(file)});const r=await api.put(`${base}/empleados/${seleccion.id}/archivos/${tipo}`,{contenido,revision:seleccion.revision},{timeout:60000});actualizar(r.data);setMensaje('Archivo guardado de forma privada.')})}

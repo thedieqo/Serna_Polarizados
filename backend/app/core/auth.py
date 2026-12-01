@@ -1,3 +1,4 @@
+from starlette.concurrency import run_in_threadpool
 from typing import Annotated
 from fastapi import Depends, Header, HTTPException, Request, status
 
@@ -62,7 +63,7 @@ async def get_current_identity(
             detail={"code": "AUTENTICACION_NO_CONFIGURADA", "message": "La autenticación no está configurada"},
         )
     try:
-        return verifier.verify(token)
+        return await run_in_threadpool(verifier.verify, token)
     except TokenVerificationError as exc:
         raise HTTPException(
             status_code=exc.status_code,
@@ -80,7 +81,7 @@ async def require_admin_identity(
             status_code=status.HTTP_403_FORBIDDEN,
             detail={"code": "CORREO_NO_VERIFICADO", "message": "El correo de la sesión no está verificado"},
         )
-    if not roles_permitidos(identity.email, settings) and not sedes_administrativas_aprobadas(identity.email):
+    if not roles_permitidos(identity.email, settings) and not await run_in_threadpool(sedes_administrativas_aprobadas, identity.email):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail={"code": "USUARIO_NO_AUTORIZADO", "message": "Esta identidad no está autorizada"},
@@ -94,7 +95,7 @@ async def get_session_status(
     identity: VerifiedIdentity = Depends(get_current_identity),
     settings: Settings = Depends(get_settings),
 ) -> dict:
-    authorized = identity.email_verified and acceso_sede(identity.email, x_rol, x_sede, settings)
+    authorized = identity.email_verified and await run_in_threadpool(acceso_sede, identity.email, x_rol, x_sede, settings)
     return {
         "authenticated": True,
         "rol": x_rol if authorized else None,
@@ -115,14 +116,14 @@ async def require_sede(
 ) -> str:
     if x_sede not in SEDES:
         raise HTTPException(400, detail={'code':'SEDE_REQUERIDA', 'message':'Selecciona una sede válida'})
-    if not identity.email_verified or not acceso_sede(identity.email, x_rol, x_sede, settings):
+    if not identity.email_verified or not await run_in_threadpool(acceso_sede, identity.email, x_rol, x_sede, settings):
         raise HTTPException(403, detail={'code':'SEDE_NO_AUTORIZADA', 'message':'Tu correo no tiene acceso a esta sede'})
     return x_sede
 
 
 async def require_role_access(request: Request, identity: VerifiedIdentity = Depends(get_current_identity), settings: Settings = Depends(get_settings)):
     rol = request.headers.get('x-rol')
-    if not identity.email_verified or not acceso_sede(identity.email, rol, request.headers.get('x-sede'), settings) or not puede_usar_ruta(rol, request.method, request.url.path):
+    if not identity.email_verified or not await run_in_threadpool(acceso_sede, identity.email, rol, request.headers.get('x-sede'), settings) or not puede_usar_ruta(rol, request.method, request.url.path):
         raise HTTPException(403, detail={'code':'PERFIL_NO_AUTORIZADO','message':'Este perfil no tiene permiso para realizar esta operación'})
     return rol
 

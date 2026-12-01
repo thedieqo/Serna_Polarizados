@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 from uuid import UUID, uuid4
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import select, insert, update, MetaData
+from sqlalchemy import select, insert, update, MetaData, literal
 from sqlalchemy.exc import IntegrityError
 from app.api.v1.soporte import get_soporte_db
 from app.api.v1.gerencia import auditar, PERFILES, GLOBALES
@@ -14,7 +14,8 @@ from app.core.config import get_settings
 from app.core.roles import roles_permitidos
 from app.core.sedes import SEDES
 from app.db.gerencia_tables import equipo
-from app.db.personal_tables import fichas, archivos, traslados
+from app.db.personal_tables import fichas, archivos, traslados, miniaturas
+from app.services.fotos import miniatura
 from app.services.personal import sincronizar_instalador
 
 router = APIRouter(prefix='/personal', tags=['personal'])
@@ -58,7 +59,7 @@ def faltantes(db,p,d,tipos=None):
  if not tiene_foto: missing.append('foto')
  return missing
 
-def publico(db,p,completo=False,f=None,tipos=None):
+def publico(db,p,completo=False,f=None,tipos=None,foto_mini=None):
  f=f if f is not None else ficha(db,p['id']); d=f['datos']
  tipos=tipos if tipos is not None else list(db.scalars(select(archivos.c.tipo).where(archivos.c.empleado_id==p['id'])))
  out={k:p[k] for k in ('id','nombre','email','perfil','sede','revision','es_prueba')}
@@ -66,6 +67,7 @@ def publico(db,p,completo=False,f=None,tipos=None):
   estado=f['estado'] if p['activo'] else ('pendiente' if f['estado']=='pendiente' else 'inactivo'),
   telefono=d.get('telefono',''),capacidades=d.get('capacidades',[]),foto='foto' in tipos,
   listo_para_activar=not faltantes(db,p,d,tipos))
+ if foto_mini: out['foto_mini']='data:image/jpeg;base64,'+base64.b64encode(foto_mini).decode()
  if completo: out.update(datos=d,archivos=tipos,faltantes=faltantes(db,p,d,tipos))
  return out
 
@@ -95,28 +97,31 @@ def catalogo(a=Depends(acceso)):
 
 @router.get('/empleados')
 def listar(sede:str|None=None,q:str=Query('',max_length=100),disponibles:bool=False,offset:int=Query(0,ge=0),a=Depends(acceso),db=Depends(get_soporte_db)):
- query=select(equipo)
+ preview_column=miniaturas.c.contenido if a['gerente'] or not disponibles else literal(None)
+ query=select(equipo,fichas.c.datos.label('_datos'),fichas.c.estado.label('_estado'),preview_column.label('_foto')).outerjoin(fichas,fichas.c.empleado_id==equipo.c.id).outerjoin(miniaturas,miniaturas.c.empleado_id==equipo.c.id)
  if not a['gerente'] and not disponibles: query=query.where(equipo.c.sede==a['sede'])
  elif sede: query=query.where(equipo.c.sede==sede)
  if disponibles and not a['gerente']:
-  query=query.join(fichas,fichas.c.empleado_id==equipo.c.id).where(equipo.c.sede!=a['sede'],equipo.c.activo.is_(True),fichas.c.estado=='activo')
+  query=query.where(equipo.c.sede!=a['sede'],equipo.c.activo.is_(True),fichas.c.estado=='activo')
  if q: query=query.where(equipo.c.nombre.ilike('%'+q+'%'))
  rows=db.execute(query.order_by(equipo.c.nombre,equipo.c.id).limit(51).offset(offset)).mappings().all()
  ids=[r['id'] for r in rows[:50]]
- detalles={r['empleado_id']:dict(r) for r in db.execute(select(fichas).where(fichas.c.empleado_id.in_(ids))).mappings()} if ids else {}
+ detalles={r['id']:{'datos':r['_datos'] or {},'estado':r['_estado'] or 'pendiente'} for r in rows[:50]}
  tipos_por_persona={ident:[] for ident in ids}
  if ids:
   for ident,tipo in db.execute(select(archivos.c.empleado_id,archivos.c.tipo).where(archivos.c.empleado_id.in_(ids))):tipos_por_persona[ident].append(tipo)
- result=[publico(db,r,f=detalles.get(r['id'],{'datos':{},'estado':'pendiente'}),tipos=tipos_por_persona[r['id']]) for r in rows[:50]]
+ previews={r['id']:r['_foto'] for r in rows[:50]}
+ result=[publico(db,r,completo=a['gerente'],foto_mini=previews.get(r['id']),f=detalles.get(r['id'],{'datos':{},'estado':'pendiente'}),tipos=tipos_por_persona[r['id']]) for r in rows[:50]]
  if disponibles and not a['gerente']:
   result=[{k:v for k,v in r.items() if k not in ('email','telefono')} for r in result]
- return {'empleados':result,'hay_mas':len(rows)>50}
+ return {'empleados':result,'hay_mas':len(rows)>50,'catalogo':catalogo(a)}
 
 @router.get('/empleados/{ident}')
 def detalle(ident:UUID,a=Depends(acceso),db=Depends(get_soporte_db)):
  p=persona(db,ident)
  if not a['gerente'] and p['sede']!=a['sede']: raise HTTPException(404,'Empleado no encontrado en esta sede.')
- return publico(db,p,a['gerente'])
+ preview=db.scalar(select(miniaturas.c.contenido).where(miniaturas.c.empleado_id==p['id']))
+ return publico(db,p,a['gerente'],foto_mini=preview)
 
 @router.put('/empleados/{ident}/ficha',dependencies=[Depends(require_write_access)])
 def editar(ident:UUID,payload:Datos,a=Depends(gerente),db=Depends(get_soporte_db)):
@@ -162,9 +167,14 @@ def subir(ident:UUID,tipo:str,payload:Archivo,a=Depends(gerente),db=Depends(get_
  where=(archivos.c.empleado_id==p['id']) & (archivos.c.tipo==tipo)
  if db.scalar(select(archivos.c.tipo).where(where)): db.execute(update(archivos).where(where).values(**values))
  else: db.execute(insert(archivos).values(empleado_id=p['id'],tipo=tipo,**values))
+ if tipo=='foto':
+  preview=miniatura(data)
+  from sqlalchemy import delete
+  db.execute(delete(miniaturas).where(miniaturas.c.empleado_id==p['id']))
+  if preview:db.execute(insert(miniaturas).values(empleado_id=p['id'],contenido=preview))
  db.execute(update(equipo).where(equipo.c.id==p['id']).values(revision=p['revision']+1))
  auditar(db,p['id'],a['email'],'archivo_cargado','Carga de '+tipo,None,{'tipo':tipo,'bytes':len(data)});db.commit()
- return publico(db,persona(db,ident),True)
+ return publico(db,persona(db,ident),True,foto_mini=preview if tipo=='foto' else None)
 
 @router.get('/empleados/{ident}/archivos/{tipo}')
 def descargar(ident:UUID,tipo:str,a=Depends(acceso),db=Depends(get_soporte_db)):
@@ -194,7 +204,7 @@ def solicitudes(offset:int=Query(0,ge=0),a=Depends(acceso),db=Depends(get_soport
  q=select(traslados,equipo.c.nombre).join(equipo,equipo.c.id==traslados.c.empleado_id)
  if not a['gerente']: q=q.where((traslados.c.origen==a['sede'])|(traslados.c.destino==a['sede']))
  rows=db.execute(q.order_by(traslados.c.created_at.desc(),traslados.c.id).offset(offset).limit(51)).mappings().all()
- return {'traslados':[dict(r) for r in rows[:50]],'hay_mas':len(rows)>50}
+ return {'traslados':[dict(r) for r in rows[:50]],'hay_mas':len(rows)>50,'catalogo':catalogo(a)}
 
 class Resolucion(BaseModel):
  model_config=ConfigDict(extra='forbid')

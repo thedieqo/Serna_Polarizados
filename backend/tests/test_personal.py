@@ -129,3 +129,28 @@ class PersonalTests(GerenciaTests):
    r=self.c.put(self.url+'/empleados/'+p['id']+'/estado',headers=self.h,json={'revision':r.json()['revision'],'activo':False,'motivo':'Retirar acceso'})
    self.assertEqual(r.status_code,200,r.text)
    self.assertFalse(acceso_sede('nuevo@example.test','administrador','el-carmen',settings))
+ def test_directorio_incluye_miniatura_y_ficha_sin_consultas_por_persona(self):
+  from PIL import Image
+  from io import BytesIO
+  from sqlalchemy import event
+  p=self.perfil();out=BytesIO();Image.new('RGB',(1200,600),'blue').save(out,format='PNG');original=out.getvalue()
+  path=self.url+'/empleados/'+p['id']
+  r=self.c.put(path+'/archivos/foto',headers=self.h,json={'revision':p['revision'],'contenido':base64.b64encode(original).decode()})
+  self.assertEqual(r.status_code,200,r.text);self.assertTrue(r.json()['foto_mini'].startswith('data:image/jpeg;base64,'))
+  queries=[]
+  def count(*args):queries.append(args[2])
+  event.listen(self.engine,'before_cursor_execute',count)
+  try:response=self.c.get(self.url+'/empleados',headers=self.h).json()
+  finally:event.remove(self.engine,'before_cursor_execute',count)
+  self.assertLessEqual(len(queries),2)
+  person=response['empleados'][0];self.assertEqual(person['datos']['nombres'],'Helena Patricia')
+  preview=base64.b64decode(person['foto_mini'].split(',')[1])
+  with Image.open(BytesIO(preview)) as im:self.assertLessEqual(max(im.size),256)
+  self.assertEqual(self.c.get(path+'/archivos/foto',headers=self.h).content,original)
+  self.assertTrue(response['catalogo']['gerente'])
+  self.email='sernapolarizadosibague.1@gmail.com'
+  h={'X-Rol':'administrador','X-Sede':'el-carmen'}
+  own=self.c.get(self.url+'/empleados',headers=h).json()['empleados'][0]
+  self.assertIn('foto_mini',own);self.assertNotIn('datos',own)
+  self.assertNotIn('archivos',own);self.assertNotIn('faltantes',own)
+  self.assertEqual(self.c.get(self.url+'/empleados',headers=h|{'X-Sede':'cali'}).status_code,403)

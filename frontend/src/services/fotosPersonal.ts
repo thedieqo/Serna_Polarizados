@@ -1,9 +1,11 @@
 import api from './api'
+import {limpiarPersonal} from './personalCache'
 // Private in-memory cache, shared by the card and open profile. Never persisted.
 const fotos = new Map<string, Promise<string>>()
 const urls = new Set<string>()
 let generation = 0
 export function limpiarFotosPersonal() {
+ limpiarPersonal()
  generation++
  urls.forEach(url => URL.revokeObjectURL(url)); urls.clear(); fotos.clear()
 }

@@ -16,3 +16,7 @@ traslados = Table('personal_traslados', metadata,
  Column('estado', String(20), nullable=False, default='pendiente'),
  Column('resuelto_por', String(254)), Column('respuesta', String(300)),
  Column('created_at', DateTime(timezone=True), server_default=func.now()), Column('resuelto_at', DateTime(timezone=True)))
+
+miniaturas = Table('personal_fotos_mini', metadata,
+ Column('empleado_id', String, ForeignKey('public.gerencia_equipo.id'), primary_key=True),
+ Column('contenido', LargeBinary, nullable=False))
