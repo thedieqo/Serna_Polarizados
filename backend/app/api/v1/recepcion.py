@@ -19,6 +19,7 @@ class Recepcion(BaseModel):
  tipo_documento:Literal["Cédula","NIT","Cédula de extranjería"]
  documento:str=Field(pattern=r"^[0-9]{5,15}$")
  email:str=Field(max_length=254,pattern=r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
+ telefono:str|None=Field(default=None,pattern=r"^[0-9]{7,15}$")
  vehiculo:str=Field(min_length=2,max_length=120)
  placa:str=Field(pattern=r"^[A-Z0-9]{6}$")
  productos:list[str]=Field(min_length=1,max_length=16)
@@ -51,3 +52,31 @@ def recibir(payload:Recepcion,db=Depends(get_soporte_db)):
 def pendientes(sede=Depends(require_sede),offset:int=Query(0,ge=0),db=Depends(get_soporte_db)):
  filas=db.execute(select(recepciones).where(recepciones.c.sede==sede,recepciones.c.instalacion_id.is_(None)).order_by(recepciones.c.created_at,recepciones.c.id).offset(offset).limit(21)).mappings().all()
  return {"registros":[dict(x) for x in filas[:20]],"hay_mas":len(filas)>20}
+
+from datetime import datetime
+from app.core.auth import require_write_access
+from app.db.session import get_db
+from app.schemas.registro_instalacion import RegistroInstalacionCreate,PagoInput
+from app.services.registro_instalacion import guardar_registro,RegistroConflictError
+class ConfirmarValor(BaseModel):
+ model_config=ConfigDict(extra='forbid')
+ valor_confirmado:Literal[True]
+ total_cop:int=Field(strict=True,gt=0,le=1000000000)
+ fecha:datetime
+ pagos:list[PagoInput]=Field(min_length=1,max_length=20)
+ @field_validator('fecha')
+ @classmethod
+ def fecha_con_zona(cls,v):
+  if v.tzinfo is None:raise ValueError('La fecha debe indicar la zona horaria de Colombia')
+  return v
+
+@router.post('/{ident}/confirmar',dependencies=[Depends(require_role_access),Depends(require_admin_identity),Depends(require_write_access)])
+def confirmar_valor(ident:UUID,payload:ConfirmarValor,sede=Depends(require_sede),db=Depends(get_db)):
+ fila=db.execute(select(recepciones).where(recepciones.c.id==str(ident),recepciones.c.sede==sede)).mappings().first()
+ if not fila:raise HTTPException(404,'Recepción no encontrada en esta sede')
+ d=fila['datos']
+ try:
+  registro=RegistroInstalacionCreate(recepcion_id=str(ident),cliente={'nombre':d['nombre'],'documento':d['documento'],'email':d['email'],'telefono':d.get('telefono')},vehiculo={'placa':d['placa'],'marca':d['vehiculo']},tipo_factura='normal',fecha=payload.fecha,total_acordado_cop=payload.total_cop,pagos=payload.pagos,detalles=[])
+  return guardar_registro(db,registro,sede=sede)
+ except RegistroConflictError as e:raise HTTPException(409,e.message)
+ except ValueError as e:raise HTTPException(422,str(e))

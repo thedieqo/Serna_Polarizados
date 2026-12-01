@@ -1,5 +1,5 @@
 export interface InstalacionBase {
-  tipo_servicio: 'polarizado' | 'pelicula_seguridad' | 'ambos';
+  tipo_servicio: 'polarizado' | 'pelicula_seguridad' | 'ambos' | 'otros';
   opacidad?: string | null;
   zonas: Array<Record<string, any>>;
   asignaciones_instaladores: Array<Record<string, any>>;
@@ -96,6 +96,7 @@ export interface Cobro {
   pagos: PagoInput[];
 }
 export interface DesglosePrecios {
+  servicios_adicionales?: {producto:string;estado:string;honorarios_cop:number|null}[];
   recepcion_cliente?: {productos:string[];tipo_documento:string;total_cop:number};
   cobro?: Cobro | null;
   mano_obra?: Array<{ instalador: string; vidrio: string; panel: string | null; valor_cop: number }>;

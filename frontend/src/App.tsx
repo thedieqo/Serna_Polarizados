@@ -1,4 +1,5 @@
-import RecepcionesPage from './pages/RecepcionesPage'
+import ConfirmarRecepcion from './components/ConfirmarRecepcion'
+import RecepcionesPage, {type RecepcionCliente} from './pages/RecepcionesPage'
 import {useNavigation} from './lib/useNavigation'
 import PersonalPage from './pages/PersonalPage'
 import GerenciaPage from './pages/GerenciaPage'
@@ -38,6 +39,9 @@ function AppShell(){
 }
 
 function Workspace() {
+  const [recepcionEnCurso,setRecepcionEnCurso]=useState<{sede:string;datos:RecepcionCliente}|null>(null)
+  const recepcionActual=recepcionEnCurso?.sede===sessionStorage.getItem('serna-sede')?recepcionEnCurso.datos:undefined
+
   const [activeTab, setActiveTab] = useNavigation('tab','gerencia')
   const { loading, authorized, email, signOut, rol, entrar, perfiles } = useAuth()
 
@@ -104,8 +108,8 @@ function Workspace() {
         {rol === 'gerencia' && <div hidden={tab!=='gerencia'}><GerenciaPage seleccionarSede={async s=>{if(sessionStorage.getItem('serna-sede')!==s)await entrar('gerencia',s)}} /></div>}
         <div key={sessionStorage.getItem('serna-sede')}>
         {tab === 'personal' && <PersonalPage sedeInicial={sessionStorage.getItem('serna-sede')||''} />}
-        {tab === 'recepciones' && <RecepcionesPage />}
-        {tab === 'nueva' && <InstalacionForm />}
+        {tab === 'recepciones' && <RecepcionesPage onContinuar={r=>{setRecepcionEnCurso({sede:sessionStorage.getItem('serna-sede')||'',datos:r});setActiveTab('nueva')}} />}
+        {(tab === 'nueva'||recepcionActual)&&<div hidden={tab!=='nueva'}>{recepcionActual?<ConfirmarRecepcion key={recepcionActual.id} recepcion={recepcionActual} onCancel={()=>{setRecepcionEnCurso(null);setActiveTab('recepciones')}}/>:<InstalacionForm/>}</div>}
         {tab === 'ventas' && <VentasPage />}
         {tab === 'registro' && <InstalacionesPage />}
         {tab === 'inventario' && <InventarioPage />}

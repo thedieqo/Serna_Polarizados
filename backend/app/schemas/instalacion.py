@@ -20,7 +20,7 @@ class InstalacionBase(BaseModel):
     """
     Esquema base con campos comunes para Instalacion
     """
-    tipo_servicio: Literal["polarizado", "pelicula_seguridad", "ambos"]
+    tipo_servicio: Literal["polarizado", "pelicula_seguridad", "ambos", "otros"]
     opacidad: Optional[str] = None
     zonas: list[dict[str, Any]] = Field(..., min_length=1)
     asignaciones_instaladores: list[dict[str, Any]] = Field(..., min_length=1)

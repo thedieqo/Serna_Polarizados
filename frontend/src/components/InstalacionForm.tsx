@@ -50,7 +50,7 @@ export default function InstalacionForm({ onCancel, recepcion }: { onCancel?: ()
   const [cliente, setCliente] = useState({
     documento: recepcion?.datos.documento || '',
     nombre: recepcion?.datos.nombre || '',
-    telefono: '',
+    telefono: recepcion?.datos.telefono || '',
     email: recepcion?.datos.email || '',
   })
   const [vehiculo, setVehiculo] = useState({
@@ -277,7 +277,7 @@ export default function InstalacionForm({ onCancel, recepcion }: { onCancel?: ()
       )}
 
       <form onSubmit={handleSubmit} onChange={limpiarResumen} className="mt-6 space-y-6">
-        {recepcion&&<section className="p-5 border rounded-lg space-y-3"><h3 className="font-semibold">Datos recibidos del cliente</h3><p>{recepcion.datos.tipo_documento} · {recepcion.datos.productos.join(', ')}</p><p>Total informado: {formatearCOP(recepcion.datos.total_cop)}. Confirma el valor final y distribúyelo en los medios de pago.</p><label>Valor final confirmado (COP)<input required inputMode="numeric" disabled={loadingPreview||guardando||Boolean(resultado)} value={totalAcordado} onChange={e=>{setTotalAcordado(e.target.value.replace(/\D/g,''));limpiarResumen()}} className="block border rounded p-2"/></label><p>La fecha y hora de instalación se registra en hora de Colombia. El valor confirmado ya incluye cualquier descuento.</p></section>}
+        {recepcion&&<section className="p-5 border rounded-lg space-y-3"><h3 className="font-semibold">Datos recibidos del cliente</h3><p>Nombre, documento, teléfono, correo y vehículo se conservan como los envió el cliente.</p><p>{recepcion.datos.tipo_documento} · {recepcion.datos.productos.join(', ')}</p><p>Los productos adicionales como PPF se conservan en la venta; su ejecución, consumo y honorarios se registrarán por separado cuando estén configurados.</p><p>Total informado: {formatearCOP(recepcion.datos.total_cop)}. Confirma el valor final y distribúyelo en los medios de pago.</p><label>Valor final confirmado (COP)<input required inputMode="numeric" disabled={loadingPreview||guardando||Boolean(resultado)} value={totalAcordado} onChange={e=>{setTotalAcordado(e.target.value.replace(/\D/g,''));limpiarResumen()}} className="block border rounded p-2"/></label><p>La fecha y hora de instalación se registra en hora de Colombia. El valor confirmado ya incluye cualquier descuento.</p></section>}
 
         <fieldset disabled={loadingPreview || guardando} className="space-y-6">
         <section>
@@ -306,7 +306,7 @@ export default function InstalacionForm({ onCancel, recepcion }: { onCancel?: ()
             <div>
               <label className="block text-sm font-medium text-gray-700">Teléfono</label>
               <input
-                value={cliente.telefono}
+                readOnly={Boolean(recepcion)} placeholder={recepcion?'No informado':undefined} value={cliente.telefono}
                 onChange={(e) => setCliente({ ...cliente, telefono: e.target.value })}
                 className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 sm:text-sm px-3 py-2 border"
               />
@@ -351,7 +351,7 @@ export default function InstalacionForm({ onCancel, recepcion }: { onCancel?: ()
             <div>
               <label className="block text-sm font-medium text-gray-700">Descripción</label>
               <input
-                value={vehiculo.descripcion}
+                readOnly={Boolean(recepcion)} value={vehiculo.descripcion}
                 onChange={(e) => setVehiculo({ ...vehiculo, descripcion: e.target.value })}
                 className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 sm:text-sm px-3 py-2 border"
               />

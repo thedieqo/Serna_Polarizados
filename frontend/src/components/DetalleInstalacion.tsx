@@ -40,6 +40,7 @@ export default function DetalleInstalacion({detalle,onClose}:{detalle:Instalacio
           </div>
 
           {detalle.desglose_precios?.recepcion_cliente&&<section className="mt-4"><h4 className="font-semibold">Registro original del cliente</h4><p>{detalle.desglose_precios.recepcion_cliente.productos.join(', ')}</p><p>Valor informado: {formatearCOP(detalle.desglose_precios.recepcion_cliente.total_cop)}</p></section>}
+          {Boolean(detalle.desglose_precios?.servicios_adicionales?.length)&&<section className="mt-4"><h4 className="font-semibold">Servicios adicionales pendientes de ejecución</h4>{detalle.desglose_precios?.servicios_adicionales?.map(s=><p key={s.producto}>{s.producto} · Sin honorarios ni consumo registrados todavía.</p>)}</section>}
           <dl className="mt-4 grid grid-cols-1 md:grid-cols-2 gap-3 text-sm">
             <div><dt className="font-medium text-gray-700">Nombre del propietario</dt><dd>{detalle.cliente_nombre}</dd></div>
             <div><dt className="font-medium text-gray-700">Cédula</dt><dd>{detalle.cliente_documento}</dd></div>
@@ -48,7 +49,7 @@ export default function DetalleInstalacion({detalle,onClose}:{detalle:Instalacio
             <div><dt className="font-medium text-gray-700">Teléfono</dt><dd>{detalle.cliente_telefono || 'No registrado'}</dd></div>
             <div><dt className="font-medium text-gray-700">Descripción / color</dt><dd>{detalle.vehiculo_descripcion || 'No registrado'}</dd></div>
             <div><dt className="font-medium text-gray-700">Tipo de factura</dt><dd>{detalle.tipo_factura === 'electronica' ? 'Electrónica' : detalle.tipo_factura === 'normal' ? 'Normal' : 'No registrado'}</dd></div>
-            <div><dt className="font-medium text-gray-700">Servicio instalado</dt><dd>{({ polarizado: 'Polarizado', pelicula_seguridad: 'Película de seguridad', ambos: 'Polarizado y película de seguridad' } as Record<string, string>)[detalle.tipo_servicio] || detalle.tipo_servicio}</dd></div>
+            <div><dt className="font-medium text-gray-700">Servicio instalado</dt><dd>{({ polarizado: 'Polarizado', pelicula_seguridad: 'Película de seguridad', ambos: 'Polarizado y película de seguridad', otros:'Otros servicios' } as Record<string, string>)[detalle.tipo_servicio] || detalle.tipo_servicio}</dd></div>
             <div><dt className="font-medium text-gray-700">Valor de la instalación</dt><dd>{detalle.precio_total_cop != null ? formatearCOP(detalle.precio_total_cop) : detalle.desglose_precios ? detalle.desglose_precios.etiqueta_total : 'No registrado en esta instalación histórica'}</dd></div>
             <div><dt className="font-medium text-gray-700">Fecha</dt><dd>{formatearFecha(detalle.fecha)}</dd></div>
             <div><dt className="font-medium text-gray-700">Vehículo</dt><dd>{detalle.vehiculo_marca || 'Marca no registrada'}</dd></div>

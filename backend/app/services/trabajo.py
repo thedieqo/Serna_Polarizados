@@ -24,6 +24,13 @@ def trabajador(db, email, bloquear=False):
 def opciones(desglose):
     if not desglose or desglose.get('ejecucion_version') != 1:
         return []
+    if desglose.get('orden_servicio'):
+        productos=desglose.get('recepcion_cliente',{}).get('productos',[])
+        if not any(p.startswith(('Polarizado ','Película ')) for p in productos):return []
+        # Opciones disponibles para reportar; no son vidrios vendidos ni instalados.
+        tipos=[('parabrisas',None),('laterales_delanteros',None),('laterales_traseros',None),('luneta',None),('sunroof_simple',None),('sunroof_doble','delantero'),('sunroof_doble','trasero')]
+        plan=[{'vidrio_id':v,'panel':p,'tecnologia_id':'','opacidad_id':'','pelicula_seguridad':False} for v,p in tipos]
+        return [dict(v,sku=None,opcional=True,material_pendiente=True) for v in opciones({'ejecucion_version':1,'plan_vidrios':plan})]
     resultado = []
     for i, d in enumerate(desglose['plan_vidrios']):
         tipo = d['vidrio_id']
@@ -45,14 +52,15 @@ def opciones(desglose):
 
 def buscar(db, placa):
     normal = ''.join(placa.upper().split())
-    q = select(instalaciones.c.id, instalaciones.c.fecha, instalaciones.c.desglose_precios, vehiculos.c.placa).join(vehiculos, instalaciones.c.vehiculo_id == vehiculos.c.id).where(func.replace(func.upper(vehiculos.c.placa), ' ', '') == normal).order_by(instalaciones.c.id.desc()).limit(30)
+    q = select(instalaciones.c.id, instalaciones.c.fecha, instalaciones.c.desglose_precios, vehiculos.c.placa).join(vehiculos, instalaciones.c.vehiculo_id == vehiculos.c.id).where(func.replace(func.upper(vehiculos.c.placa), ' ', '') == normal,instalaciones.c.estado!='anulado').order_by(instalaciones.c.id.desc()).limit(30)
+    materiales=[{'sku':r['sku'],'tecnologia_id':r['tecnologia_id'],'opacidad':r['opacidad_id'],'material':r['material']} for r in db.execute(select(inventario).order_by(inventario.c.sku)).mappings()]
     resultados = []
     for row in db.execute(q).mappings():
         slots = opciones(row['desglose_precios'])
         if not slots: continue  # Histórico anterior al cambio: nunca descontar por segunda vez.
         hechos = set(db.execute(select(realizados.c.slot).where(realizados.c.instalacion_id == row['id'])).scalars())
         resultados.append({'id':row['id'], 'placa':row['placa'], 'fecha':row['fecha'],
-                           'vidrios':[v | {'realizado':v['slot'] in hechos} for v in slots]})
+                           'orden_servicio':bool(row['desglose_precios'].get('orden_servicio')), 'materiales':materiales if row['desglose_precios'].get('orden_servicio') else [], 'vidrios':[v | {'realizado':v['slot'] in hechos} for v in slots]})
     return resultados
 
 
@@ -80,6 +88,12 @@ def confirmar(db, email, solicitud):
             raise TrabajoError('Uno de los vidrios ya fue confirmado o no pertenece a esta instalación. Actualiza la búsqueda.')
         hechos.add(corte.slot)
         slot = slots[corte.slot]
+        if slot.get('material_pendiente'):
+            material=db.execute(select(inventario).where(inventario.c.sku==corte.material_sku)).mappings().first()
+            if not material:raise TrabajoError('Selecciona el material y la opacidad utilizados para cada vidrio.')
+            slot=dict(slot,sku=material['sku'])
+        elif corte.material_sku is not None and corte.material_sku!=slot['sku']:
+            raise TrabajoError('El material no coincide con la orden existente.')
         if corte.tipo_parabrisas != 'normal' and slot['tipo'] != 'parabrisas':
             raise TrabajoError('La categoría camión/buseta solo se aplica al parabrisas delantero.')
         tarifa = 35000 if corte.tipo_parabrisas != 'normal' else slot['valor_cop']
@@ -88,6 +102,8 @@ def confirmar(db, email, solicitud):
         consumos[slot['sku']] += cm
         nuevos.append({'confirmacion_id':str(solicitud.id),'instalacion_id':venta['id'], 'slot':corte.slot,
                        'vidrio':label, 'sku':slot['sku'],'cortado_cm':cm,'valor_cop':tarifa})
+    if venta['desglose_precios'].get('orden_servicio') and '4:unico' in hechos and ({'5:unico','6:unico'} & hechos):
+        raise TrabajoError('Un vehículo no puede registrar simultáneamente sunroof sencillo y doble.')
     ahora = datetime.now(timezone.utc)
     db.execute(insert(confirmaciones).values(id=str(solicitud.id), instalacion_id=venta['id'], trabajador_id=persona['id'], solicitud_hash=huella, created_at=ahora))
     for sku, cm in sorted(consumos.items()):
@@ -99,8 +115,18 @@ def confirmar(db, email, solicitud):
     desglose['mano_obra'] = list(desglose.get('mano_obra', [])) + [
         {'instalador_id':persona['id'],'instalador':persona['nombre'],'vidrio':n['vidrio'],'panel':None,
          'valor_cop':n['valor_cop'],'confirmado_en':ahora.isoformat(),'confirmacion_id':str(solicitud.id)} for n in nuevos]
-    estado = 'finalizado' if all(v['opcional'] or key in hechos for key,v in slots.items()) else 'en_proceso'
-    db.execute(update(instalaciones).where(instalaciones.c.id == venta['id']).values(desglose_precios=desglose, estado=estado))
+    estado = 'finalizado' if not desglose.get('orden_servicio') and all(v['opcional'] or key in hechos for key,v in slots.items()) else 'en_proceso'
+    campos={'desglose_precios':desglose,'estado':estado}
+    if desglose.get('orden_servicio'):
+        from app.core.catalogs import label_for
+        zonas=list(venta['zonas'] or [])
+        asignaciones=list(venta['asignaciones_instaladores'] or [])
+        for n in nuevos:
+            tecnologia,opacidad,material=n['sku'].split(':')
+            zonas.append({'vidrio':n['vidrio'],'tecnologia':label_for('tecnologias',tecnologia),'opacidad':opacidad,'material':material,'cortado_cm':n['cortado_cm']})
+            asignaciones.append({'vidrio':n['vidrio'],'instalador':persona['nombre']})
+        campos.update(zonas=zonas,asignaciones_instaladores=asignaciones)
+    db.execute(update(instalaciones).where(instalaciones.c.id == venta['id']).values(**campos))
     return {'confirmado':True,'ganado_cop':sum(n['valor_cop'] for n in nuevos),'metros':sum(consumos.values())/100}
 
 

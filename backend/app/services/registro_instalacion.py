@@ -198,7 +198,8 @@ def _insert_detalles(
         }
         for detalle in detalles
     ]
-    db.execute(insert(instalacion_detalles), valores)
+    if valores:
+        db.execute(insert(instalacion_detalles), valores)
     return len(valores)
 
 
@@ -245,9 +246,7 @@ def guardar_registro(
                 raise RegistroConflictError('RECEPCION_NO_DISPONIBLE','La recepción ya fue registrada o no pertenece a esta sede')
             original = recepcion['datos']
             soportados = {'Polarizado High definition','Película High definition','Polarizado Ultra Hd','Película Ultra Hd','Polarizado Color Stable 3M','Película Color Stable 3M','Polarizado Ceramic IR 3M','Película Ceramic IR 3M'}
-            if any(producto not in soportados for producto in original['productos']):
-                raise RegistroConflictError('SERVICIO_PENDIENTE','La recepción está guardada. Este servicio aún requiere configurar su registro; no lo registres como otro producto.')
-            if (payload.cliente.nombre != original['nombre'] or payload.cliente.documento != original['documento'] or payload.cliente.email != original['email'] or payload.vehiculo.placa != original['placa'] or payload.vehiculo.marca != original['vehiculo']):
+            if (payload.cliente.nombre != original['nombre'] or payload.cliente.documento != original['documento'] or not _same(payload.cliente.email, original['email']) or not _same(payload.cliente.telefono, original.get('telefono')) or (payload.cliente.contacto is not None and not _same(payload.cliente.contacto, original.get('telefono'))) or bool(payload.vehiculo.descripcion) or payload.vehiculo.placa != original['placa'] or payload.vehiculo.marca != original['vehiculo']):
                 raise RegistroConflictError('DATOS_CLIENTE','Los datos enviados por el cliente deben conservarse')
         referido = None
         if payload.tipo_descuento == 'referido':
@@ -262,6 +261,13 @@ def guardar_registro(
         detalles_guardados = _insert_detalles(db, instalacion_id, payload.detalles)
         if recepcion:
             desglose['recepcion_cliente'] = recepcion['datos']
+            desglose['orden_servicio'] = True
+            productos = original['productos']
+            tiene_polarizado = any(p.startswith('Polarizado ') for p in productos)
+            tiene_pelicula = any(p.startswith('Película ') for p in productos)
+            tipo = 'ambos' if tiene_polarizado and tiene_pelicula else 'polarizado' if tiene_polarizado else 'pelicula_seguridad' if tiene_pelicula else 'otros'
+            db.execute(update(instalaciones).where(instalaciones.c.id==instalacion_id).values(tipo_servicio=tipo))
+            desglose['servicios_adicionales'] = [{'producto':p,'estado':'pendiente_ejecucion','honorarios_cop':None,'consumo':None} for p in original['productos'] if p not in soportados]
             db.execute(update(instalaciones).where(instalaciones.c.id==instalacion_id).values(desglose_precios=desglose))
             db.execute(update(recepciones).where(recepciones.c.id==payload.recepcion_id).values(instalacion_id=instalacion_id))
         db.flush()

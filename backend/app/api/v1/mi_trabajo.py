@@ -17,6 +17,7 @@ class Corte(BaseModel):
     model_config = ConfigDict(extra='forbid')
     slot: str = Field(max_length=80)
     metros: Decimal = Field(gt=0, le=200, max_digits=5, decimal_places=2)
+    material_sku: str | None = Field(default=None,max_length=160)
     tipo_parabrisas: Literal['normal','camion','buseta'] = 'normal'
 
 class Confirmacion(BaseModel):

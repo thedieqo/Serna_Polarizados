@@ -214,7 +214,7 @@ class RegistroInstalacionCreate(InputModel):
     retiro_material_anterior: bool = False
     observaciones: str | None = None
     estado: Literal["programado"] = "programado"
-    detalles: list[DetalleVidrioInput] = Field(min_length=1)
+    detalles: list[DetalleVidrioInput] = Field(default_factory=list)
     tipo_descuento: Literal['ninguno', 'referido', 'agenda', 'especial'] = 'ninguno'
     referido_placa: str | None = Field(default=None, max_length=20)
     descuento_cop: int = Field(default=0, ge=0, le=1000000000, strict=True)
@@ -237,6 +237,10 @@ class RegistroInstalacionCreate(InputModel):
 
     @model_validator(mode="after")
     def validate_detalles(self):
+        if not self.detalles and not self.recepcion_id:
+            raise ValueError('Indica los detalles de instalación')
+        if self.recepcion_id and self.detalles:
+            raise ValueError('Los datos técnicos de una recepción QR los confirma el instalador')
         vistos = set()
         for detalle in self.detalles:
             clave = (detalle.vidrio_id, detalle.panel or "unico")
@@ -307,7 +311,7 @@ def desglose_registro(payload: RegistroInstalacionCreate) -> dict:
     desglose['cobro'] = cobro_registro(payload)
     desglose['total_cop'] = desglose['cobro']['total_cop']
     desglose['mano_obra'] = liquidar_instaladores(payload.detalles)
-    desglose['garantia'] = garantia_instalacion(payload.fecha, payload.detalles)
+    desglose['garantia'] = None if payload.recepcion_id else garantia_instalacion(payload.fecha, payload.detalles)
     return desglose
 
 
