@@ -67,3 +67,6 @@ app.include_router(gerencia.router, prefix="/api/v1")
 app.include_router(personal.router, prefix="/api/v1")
 
 app.include_router(panel_sede.router, prefix="/api/v1")
+
+from app.api.v1 import recepcion
+app.include_router(recepcion.router,prefix="/api/v1")

@@ -2,7 +2,7 @@ import CobroResumen from './CobroResumen'
 import type {InstalacionDetalle} from '../types/instalacion'
 function formatearFecha(fecha: string): string {
   try {
-    return new Date(fecha).toLocaleString()
+    return new Date(fecha).toLocaleString('es-CO',{timeZone:'America/Bogota'})
   } catch {
     return fecha
   }
@@ -39,6 +39,7 @@ export default function DetalleInstalacion({detalle,onClose}:{detalle:Instalacio
             </button>
           </div>
 
+          {detalle.desglose_precios?.recepcion_cliente&&<section className="mt-4"><h4 className="font-semibold">Registro original del cliente</h4><p>{detalle.desglose_precios.recepcion_cliente.productos.join(', ')}</p><p>Valor informado: {formatearCOP(detalle.desglose_precios.recepcion_cliente.total_cop)}</p></section>}
           <dl className="mt-4 grid grid-cols-1 md:grid-cols-2 gap-3 text-sm">
             <div><dt className="font-medium text-gray-700">Nombre del propietario</dt><dd>{detalle.cliente_nombre}</dd></div>
             <div><dt className="font-medium text-gray-700">Cédula</dt><dd>{detalle.cliente_documento}</dd></div>

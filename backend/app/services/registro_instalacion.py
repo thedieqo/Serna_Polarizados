@@ -1,4 +1,5 @@
-from sqlalchemy import insert, select
+from sqlalchemy import insert, select, update
+from app.db.recepcion_tables import recepciones
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -229,7 +230,7 @@ def _map_integrity_error(exc: IntegrityError) -> RegistroConflictError:
 
 
 def guardar_registro(
-    db: Session, payload: RegistroInstalacionCreate
+    db: Session, payload: RegistroInstalacionCreate, *, sede=None
 ) -> RegistroInstalacionResult:
     if payload.fecha is None:
         payload = payload.model_copy(update={'fecha': datetime.now(BOGOTA)})
@@ -237,6 +238,14 @@ def guardar_registro(
     if cobro['total_cop'] is None or cobro['saldo_cop'] != 0:
         raise RegistroConflictError('PAGO_INCOMPLETO', 'Registra el pago completo del valor final antes de guardar')
     try:
+        recepcion = None
+        if payload.recepcion_id:
+            recepcion = db.execute(select(recepciones).where(recepciones.c.id == payload.recepcion_id, recepciones.c.sede == sede).with_for_update()).mappings().first()
+            if not recepcion or recepcion['instalacion_id'] is not None:
+                raise RegistroConflictError('RECEPCION_NO_DISPONIBLE','La recepción ya fue registrada o no pertenece a esta sede')
+            original = recepcion['datos']
+            if (payload.cliente.nombre != original['nombre'] or payload.cliente.documento != original['documento'] or payload.cliente.email != original['email'] or payload.vehiculo.placa != original['placa'] or payload.vehiculo.marca != original['vehiculo']):
+                raise RegistroConflictError('DATOS_CLIENTE','Los datos enviados por el cliente deben conservarse')
         referido = None
         if payload.tipo_descuento == 'referido':
             from app.services.referidos import consultar_referido
@@ -248,6 +257,10 @@ def guardar_registro(
         vehiculo_id, vehiculo_reutilizado = _resolve_vehiculo(db, payload, cliente_id)
         instalacion_id, desglose = _insert_instalacion(db, payload, vehiculo_id, referido)
         detalles_guardados = _insert_detalles(db, instalacion_id, payload.detalles)
+        if recepcion:
+            desglose['recepcion_cliente'] = recepcion['datos']
+            db.execute(update(instalaciones).where(instalaciones.c.id==instalacion_id).values(desglose_precios=desglose))
+            db.execute(update(recepciones).where(recepciones.c.id==payload.recepcion_id).values(instalacion_id=instalacion_id))
         db.flush()
     except RegistroConflictError:
         db.rollback()

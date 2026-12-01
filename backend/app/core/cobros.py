@@ -4,7 +4,7 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 
 BOGOTA = ZoneInfo('America/Bogota')
-MEDIOS_PAGO = {'efectivo', 'transferencia', 'tarjeta_credito', 'sistecredito', 'addi'}
+MEDIOS_PAGO = {'efectivo', 'transferencia', 'tarjeta_credito', 'tarjeta_debito', 'sistecredito', 'addi'}
 
 
 def calcular_cobro(subtotal, descuento, motivo, pagos):

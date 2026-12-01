@@ -1,3 +1,4 @@
+import RecepcionesPage from './pages/RecepcionesPage'
 import {useNavigation} from './lib/useNavigation'
 import PersonalPage from './pages/PersonalPage'
 import GerenciaPage from './pages/GerenciaPage'
@@ -14,9 +15,10 @@ import InstalacionesPage from './pages/InstalacionesPage'
 import LoginScreen from './components/LoginScreen'
 import { AuthProvider, useAuth } from './context/AuthContext'
 
-type Tab = 'personal' | 'gerencia' | 'nueva' | 'registro' | 'inventario' | 'ventas' | 'mi-trabajo' | 'instaladores' | 'mensajes'
+type Tab = 'recepciones' | 'personal' | 'gerencia' | 'nueva' | 'registro' | 'inventario' | 'ventas' | 'mi-trabajo' | 'instaladores' | 'mensajes'
 
 const navItems: Array<{ id: Tab; label: string }> = [
+  {id:'recepciones',label:'Recepciones QR'},
   { id: 'gerencia', label: 'Gerencia' },
   { id: 'personal', label: 'Empleados' },
   { id: 'nueva', label: 'Nueva instalación' },
@@ -39,7 +41,7 @@ function Workspace() {
   const [activeTab, setActiveTab] = useNavigation('tab','gerencia')
   const { loading, authorized, email, signOut, rol, entrar, perfiles } = useAuth()
 
-  const permitidas = rol === 'propietario' ? ['ventas'] : rol === 'instalador' ? ['mi-trabajo'] : rol === 'administrador' ? ['nueva','registro','inventario','personal'] : ['gerencia','mensajes']
+  const permitidas = rol === 'propietario' ? ['ventas'] : rol === 'instalador' ? ['mi-trabajo'] : rol === 'administrador' ? ['recepciones','nueva','registro','inventario','personal'] : ['gerencia','mensajes']
   const tab = permitidas.includes(activeTab) ? activeTab : permitidas[0]
 
   const [cambioError,setCambioError] = useState('')
@@ -102,6 +104,7 @@ function Workspace() {
         {rol === 'gerencia' && <div hidden={tab!=='gerencia'}><GerenciaPage seleccionarSede={async s=>{if(sessionStorage.getItem('serna-sede')!==s)await entrar('gerencia',s)}} /></div>}
         <div key={sessionStorage.getItem('serna-sede')}>
         {tab === 'personal' && <PersonalPage sedeInicial={sessionStorage.getItem('serna-sede')||''} />}
+        {tab === 'recepciones' && <RecepcionesPage />}
         {tab === 'nueva' && <InstalacionForm />}
         {tab === 'ventas' && <VentasPage />}
         {tab === 'registro' && <InstalacionesPage />}

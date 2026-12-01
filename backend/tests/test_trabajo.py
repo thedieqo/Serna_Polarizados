@@ -108,3 +108,17 @@ class TrabajoTests(TestCase):
         item=next(i for i in consultar(self.db)['items'] if i['sku']=='ultra_hd:35:polarizado')
         self.assertIsNone(item['disponible_m'])
         self.assertEqual(item['consumido_m'],3)
+
+    def test_corte_historico_instaladores_no_cambia_ventas_diciembre(self):
+        from datetime import date
+        # Se confirma hoy, pero pertenece a una instalación de noviembre.
+        self.db.execute(update(instalaciones).where(instalaciones.c.id==self.venta).values(fecha=datetime(2026,11,30,5,0)));self.db.commit()
+        self.ejecutar(self.solicitud())
+        mensual=resumen_ventas(self.db,2026,12,'mes')
+        corte=resumen_ventas(self.db,2026,12,'mes',intervalo=(date(2026,11,30),date(2026,12,14)),por_instalacion=True)
+        self.assertEqual(mensual['totales']['administrador_cop'],0)
+        self.assertEqual(corte['totales']['instaladores_cop'],25000)
+        for fecha,esperado in [(datetime(2026,11,30,4,59,59),0),(datetime(2026,12,15,4,59,59),25000),(datetime(2026,12,15,5,0),0)]:
+            self.db.execute(update(instalaciones).where(instalaciones.c.id==self.venta).values(fecha=fecha));self.db.commit()
+            corte=resumen_ventas(self.db,2026,12,'mes',intervalo=(date(2026,11,30),date(2026,12,14)),por_instalacion=True)
+            self.assertEqual(corte['totales']['instaladores_cop'],esperado)

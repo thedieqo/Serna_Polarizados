@@ -49,6 +49,8 @@ export interface DetalleVidrioInput {
 }
 
 export interface RegistroInstalacionCreate {
+  recepcion_id?: string;
+  total_acordado_cop?: number;
   cliente: RegistroClienteInput;
   vehiculo: RegistroVehiculoInput;
   tipo_factura: string;
@@ -94,6 +96,7 @@ export interface Cobro {
   pagos: PagoInput[];
 }
 export interface DesglosePrecios {
+  recepcion_cliente?: {productos:string[];tipo_documento:string;total_cop:number};
   cobro?: Cobro | null;
   mano_obra?: Array<{ instalador: string; vidrio: string; panel: string | null; valor_cop: number }>;
   garantia?: { anos: number; desde: string; hasta: string } | null;

@@ -5,6 +5,7 @@ import { Fragment, useEffect, useState } from 'react'
 import api from '../services/api'
 import { cop, mediosPago } from '../components/CobroResumen'
 interface Reporte {
+  corte_instaladores?: {desde:string;hasta:string;por_instalacion:boolean};
   acumulado_mes?: Reporte; actualizado_en: string;
   desde: string; hasta: string; cantidad: number; sin_precio: number; sin_liquidacion: number;
   totales: { ventas_cop: number; descuentos_cop: number; pagos_registrados_cop: number; saldo_cop: number; administrador_cop: number; instaladores_cop: number };
@@ -23,6 +24,8 @@ export default function VentasPage() {
   const [abierto,setAbierto]=useState<number|null>(null)
   const hoy = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Bogota', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
   const [mes, setMes] = useState(hoy.slice(0, 7))
+  const [desdeInst,setDesdeInst]=useState(sessionStorage.getItem('serna-sede')==='el-carmen'&&hoy.slice(0,7)==='2026-12'?'2026-11-30':'')
+  const [hastaInst,setHastaInst]=useState(sessionStorage.getItem('serna-sede')==='el-carmen'&&hoy.slice(0,7)==='2026-12'?'2026-12-14':'')
   const [corte, setCorte] = useState('mes')
   const [reporte, setReporte] = useState<Reporte | null>(null)
   const [error, setError] = useState('')
@@ -32,17 +35,19 @@ export default function VentasPage() {
     let activo = true
     setLoading(true); setError(''); setReporte(null); setAbierto(null)
     const [anio, numeroMes] = mes.split('-').map(Number)
-    api.get<Reporte>('/instalaciones/ventas/resumen', { timeout:60000, params: { anio, mes: numeroMes, corte } })
+    api.get<Reporte>('/instalaciones/ventas/resumen', { timeout:60000, params: { anio, mes: numeroMes, corte, ...(desdeInst&&hastaInst?{instaladores_desde:desdeInst,instaladores_hasta:hastaInst}:{}) } })
       .then(r => { if (activo) setReporte(r.data) })
       .catch(e => { if (activo) setError(typeof e?.detail === 'string' ? e.detail : 'No se pudo consultar el reporte. Intenta actualizar.') })
       .finally(() => { if (activo) setLoading(false) })
     return () => { activo = false }
-  }, [mes, corte, revision])
+  }, [mes, corte, revision,desdeInst,hastaInst])
   return <div className="space-y-6">
-    <div><h2 className="text-xl font-semibold text-gray-900">Ventas y liquidación</h2><p className="mt-2 text-sm text-gray-500">Ventas por fecha de instalación, en hora de Colombia. Cortes del 1 al 15 y del 16 al último día del mes.</p></div>
+    <div><h2 className="text-xl font-semibold text-gray-900">Ventas y liquidación</h2><p className="mt-2 text-sm text-gray-500">Ventas y comisión administrativa por el mes o periodo seleccionado, en hora de Colombia. El corte de instaladores se consulta por separado.</p></div>
     <div className="flex flex-wrap items-end gap-4 bg-white p-4 rounded-lg">
       <label className="text-sm">Mes<input type="month" min="2000-01" max="2100-12" value={mes} onChange={e => { if (e.target.value) setMes(e.target.value) }} className="block mt-1 border border-gray-300 rounded-md px-3 py-2" /></label>
       <label className="text-sm">Periodo<select value={corte} onChange={e => setCorte(e.target.value)} className="block mt-1 border border-gray-300 rounded-md px-3 py-2"><option value="mes">Mes completo</option><option value="primera">Primer corte · 1 al 15</option><option value="segunda">Segundo corte · 16 al fin de mes</option></select></label>
+      <label className="text-sm">Instaladores · desde<input className="block border rounded p-2" type="date" value={desdeInst} onChange={e=>setDesdeInst(e.target.value)}/></label>
+      <label className="text-sm">Instaladores · hasta<input className="block border rounded p-2" type="date" min={desdeInst} value={hastaInst} onChange={e=>setHastaInst(e.target.value)}/></label>
       <button onClick={() => setRevision(r => r + 1)} className="bg-blue-700 text-white rounded-md px-4 py-2">{loading?'Consultando…':'Buscar'}</button>
     </div>
     {loading && <p role="status">Consultando ventas…</p>}
@@ -66,7 +71,7 @@ export default function VentasPage() {
         ['Ventas después de descuentos', reporte.totales.ventas_cop], ['Descuentos', reporte.totales.descuentos_cop], ['Pagos registrados', reporte.totales.pagos_registrados_cop], ['Comisión administrador · 2 %', reporte.totales.administrador_cop], ['Total instaladores', reporte.totales.instaladores_cop],
       ].map(([label, monto]) => <div key={String(label)} className="bg-white p-5 rounded-lg"><p className="text-sm text-gray-500">{label}</p><p className="text-xl font-semibold mt-2">{cop(Number(monto))}</p></div>)}</div>
       <section className="bg-white p-5 rounded-lg"><h3 className="font-semibold mb-3">Medios de pago</h3>{Object.entries(reporte.medios).map(([medio, valor]) => <p key={medio} className="text-sm py-1">{mediosPago[medio] || medio}: {cop(valor)}</p>)}{!Object.keys(reporte.medios).length && <p className="text-sm text-gray-500">Sin pagos registrados para este periodo.</p>}</section>
-      <section className="space-y-4"><h3 className="font-semibold">Pago por instalador</h3><p className="text-sm">Los nuevos trabajos cuentan en la fecha de confirmación. Las ventas y la comisión administrativa cuentan en la fecha de la venta.</p>{reporte.instaladores.map(persona => <details key={persona.nombre} className="bg-white p-5 rounded-lg"><summary className="cursor-pointer">{persona.nombre} · {persona.secciones} secciones · <strong>{cop(persona.total_cop)}</strong></summary><ul className="mt-3 space-y-2 text-sm">{persona.trabajos.map((t, i) => <li key={i}>{t.codigo} · {t.vidrio}{t.panel && ` (${t.panel})`} · {cop(t.valor_cop)}</li>)}</ul></details>)}{!reporte.instaladores.length && <p className="text-sm text-gray-500">Sin honorarios registrados para este periodo.</p>}</section>
+      <section className="space-y-4"><h3 className="font-semibold">Pago por instalador</h3><p className="text-sm">{reporte.corte_instaladores?`Corte de instaladores: ${reporte.corte_instaladores.desde} al ${reporte.corte_instaladores.hasta}, inclusive. Trabajos confirmados, según la fecha real de instalación.`:'Los nuevos trabajos cuentan en la fecha de confirmación.'} Las ventas y la comisión administrativa corresponden al periodo de ventas seleccionado.</p>{reporte.instaladores.map(persona => <details key={persona.nombre} className="bg-white p-5 rounded-lg"><summary className="cursor-pointer">{persona.nombre} · {persona.secciones} secciones · <strong>{cop(persona.total_cop)}</strong></summary><ul className="mt-3 space-y-2 text-sm">{persona.trabajos.map((t, i) => <li key={i}>{t.codigo} · {t.vidrio}{t.panel && ` (${t.panel})`} · {cop(t.valor_cop)}</li>)}</ul></details>)}{!reporte.instaladores.length && <p className="text-sm text-gray-500">Sin honorarios registrados para este periodo.</p>}</section>
       <section className="bg-white rounded-lg p-5 overflow-x-auto"><h3 className="font-semibold mb-3">{corte==='mes'?'Instalaciones del mes':'Instalaciones del periodo'}</h3><table className="min-w-full text-sm"><thead><tr>{['Código','Fecha y hora','Venta','Comisión administrador','Pago',...(puedeVerDetalle?['Detalle']:[])].map(t=><th key={t} className="text-left py-2 px-2">{t}</th>)}</tr></thead><tbody>{reporte.registros.map(r => {
         const id=r.id??Number(r.codigo.replace(/^SP/,''))
         const pagos=r.pagos||[]

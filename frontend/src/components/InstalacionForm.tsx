@@ -1,3 +1,4 @@
+import type {RecepcionCliente} from '../pages/RecepcionesPage'
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import type { CatalogosResponse } from '../types/catalogos'
@@ -44,20 +45,21 @@ function formatearCOP(valor: number | null): string {
   }).format(valor)
 }
 
-export default function InstalacionForm({ onCancel }: { onCancel?: () => void }) {
+export default function InstalacionForm({ onCancel, recepcion }: { onCancel?: () => void; recepcion?: RecepcionCliente }) {
   const [catalogos, setCatalogos] = useState<CatalogosResponse | null>(null)
   const [cliente, setCliente] = useState({
-    documento: '',
-    nombre: '',
+    documento: recepcion?.datos.documento || '',
+    nombre: recepcion?.datos.nombre || '',
     telefono: '',
-    email: '',
+    email: recepcion?.datos.email || '',
   })
   const [vehiculo, setVehiculo] = useState({
-    placa: '',
-    marca: '',
+    placa: recepcion?.datos.placa || '',
+    marca: recepcion?.datos.vehiculo || '',
     descripcion: '',
   })
-  const [pagos, setPagos] = useState([{ medio: 'efectivo', monto: '' }])
+  const [pagos, setPagos] = useState(recepcion?recepcion.datos.medios.map(medio=>({medio,monto:recepcion.datos.medios.length===1?String(recepcion.datos.total_cop):''})):[{ medio: 'efectivo', monto: '' }])
+  const [totalAcordado,setTotalAcordado]=useState(String(recepcion?.datos.total_cop||''))
   const [tipoDescuento, setTipoDescuento] = useState<'ninguno' | 'referido' | 'agenda' | 'especial'>('ninguno')
   const [placaReferido, setPlacaReferido] = useState('')
   const [referido, setReferido] = useState<Referido | null>(null)
@@ -76,7 +78,9 @@ export default function InstalacionForm({ onCancel }: { onCancel?: () => void })
   const [resultado, setResultado] = useState<RegistroInstalacionResult | null>(null)
   const guardandoRef = useRef(false)
 
-  const cobroActual = cobroEnVivo(detalles, catalogos?.tarifas, tipoDescuento, pagos.map(p => Number(p.monto || 0)))
+  const cobroTarifas = cobroEnVivo(detalles, catalogos?.tarifas, tipoDescuento, pagos.map(p => Number(p.monto || 0)))
+  const pagadoActual=pagos.reduce((s,p)=>s+Number(p.monto||0),0)
+  const cobroActual=recepcion?{completo:Number(totalAcordado)>0,subtotal:Number(totalAcordado),descuento:0,total:Number(totalAcordado),pagado:pagadoActual,saldo:Number(totalAcordado)-pagadoActual}:cobroTarifas
   useEffect(() => {
     let activo = true
     setReferido(null)
@@ -166,6 +170,7 @@ export default function InstalacionForm({ onCancel }: { onCancel?: () => void })
   }
 
   const buildPayload = (): RegistroInstalacionCreate => ({
+    ...(recepcion?{recepcion_id:recepcion.id,total_acordado_cop:Number(totalAcordado)}:{}),
     cliente: {
       documento: cliente.documento,
       nombre: cliente.nombre,
@@ -182,7 +187,7 @@ export default function InstalacionForm({ onCancel }: { onCancel?: () => void })
     referido_placa: tipoDescuento === 'referido' ? placaReferido : null,
     motivo_descuento: tipoDescuento === 'especial' ? motivoDescuento : null,
     pagos: pagos.filter(p => Number(p.monto) > 0).map(p => ({ medio: p.medio, monto_cop: Number(p.monto) })),
-    fecha: fecha ? new Date(fecha).toISOString() : null,
+    fecha: fecha ? new Date(fecha+'-05:00').toISOString() : null,
     retiro_material_anterior: retiroMaterial,
     observaciones: observaciones || null,
     estado: 'programado',
@@ -272,6 +277,8 @@ export default function InstalacionForm({ onCancel }: { onCancel?: () => void })
       )}
 
       <form onSubmit={handleSubmit} onChange={limpiarResumen} className="mt-6 space-y-6">
+        {recepcion&&<section className="p-5 border rounded-lg space-y-3"><h3 className="font-semibold">Datos recibidos del cliente</h3><p>{recepcion.datos.tipo_documento} · {recepcion.datos.productos.join(', ')}</p><p>Total informado: {formatearCOP(recepcion.datos.total_cop)}. Confirma el valor final y distribúyelo en los medios de pago.</p><label>Valor final confirmado (COP)<input required inputMode="numeric" disabled={loadingPreview||guardando||Boolean(resultado)} value={totalAcordado} onChange={e=>{setTotalAcordado(e.target.value.replace(/\D/g,''));limpiarResumen()}} className="block border rounded p-2"/></label><p>La fecha y hora de instalación se registra en hora de Colombia. El valor confirmado ya incluye cualquier descuento.</p></section>}
+
         <fieldset disabled={loadingPreview || guardando} className="space-y-6">
         <section>
           <h4 className="text-sm font-semibold text-gray-900 mb-3">Propietario</h4>
@@ -280,6 +287,7 @@ export default function InstalacionForm({ onCancel }: { onCancel?: () => void })
               <label className="block text-sm font-medium text-gray-700">Documento</label>
               <input
                 required
+                readOnly={Boolean(recepcion)}
                 value={cliente.documento}
                 onChange={(e) => setCliente({ ...cliente, documento: e.target.value })}
                 className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 sm:text-sm px-3 py-2 border"
@@ -289,6 +297,7 @@ export default function InstalacionForm({ onCancel }: { onCancel?: () => void })
               <label className="block text-sm font-medium text-gray-700">Nombre</label>
               <input
                 required
+                readOnly={Boolean(recepcion)}
                 value={cliente.nombre}
                 onChange={(e) => setCliente({ ...cliente, nombre: e.target.value })}
                 className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 sm:text-sm px-3 py-2 border"
@@ -306,6 +315,7 @@ export default function InstalacionForm({ onCancel }: { onCancel?: () => void })
               <label className="block text-sm font-medium text-gray-700">Correo electrónico</label>
               <input
                 type="email"
+                readOnly={Boolean(recepcion)}
                 value={cliente.email}
                 onChange={(e) => setCliente({ ...cliente, email: e.target.value })}
                 className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 sm:text-sm px-3 py-2 border"
@@ -322,6 +332,7 @@ export default function InstalacionForm({ onCancel }: { onCancel?: () => void })
               <label className="block text-sm font-medium text-gray-700">Placa</label>
               <input
                 required
+                readOnly={Boolean(recepcion)}
                 value={vehiculo.placa}
                 onChange={(e) => setVehiculo({ ...vehiculo, placa: e.target.value })}
                 className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 sm:text-sm px-3 py-2 border"
@@ -331,6 +342,7 @@ export default function InstalacionForm({ onCancel }: { onCancel?: () => void })
               <label className="block text-sm font-medium text-gray-700">Marca</label>
               <input
                 required
+                readOnly={Boolean(recepcion)}
                 value={vehiculo.marca}
                 onChange={(e) => setVehiculo({ ...vehiculo, marca: e.target.value })}
                 className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 sm:text-sm px-3 py-2 border"
@@ -468,6 +480,7 @@ export default function InstalacionForm({ onCancel }: { onCancel?: () => void })
               <label className="block text-sm font-medium text-gray-700">Fecha</label>
               <input
                 type="datetime-local"
+                required={Boolean(recepcion)}
                 value={fecha}
                 onChange={(e) => {
                   setFecha(e.target.value)
@@ -510,7 +523,7 @@ export default function InstalacionForm({ onCancel }: { onCancel?: () => void })
           <p className="text-sm text-gray-500">Combina medios de pago. La suma debe cubrir el valor final para guardar. Los importes se registran en pesos colombianos.</p>
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={tipoDescuento !== 'ninguno'} onChange={e => setTipoDescuento(e.target.checked ? 'referido' : 'ninguno')} />Aplicar descuento</label>
           {tipoDescuento !== 'ninguno' && <div className="space-y-3">
-            <label className="block text-sm">Tipo de descuento<select value={tipoDescuento} onChange={e => setTipoDescuento(e.target.value as typeof tipoDescuento)} className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2"><option value="referido">Referido · 5 %</option><option value="agenda">Agenda · 10 %</option><option value="especial">Fecha especial · 15 %</option></select></label>
+            <label className="block text-sm">Tipo de descuento<select disabled={Boolean(recepcion)} value={tipoDescuento} onChange={e => setTipoDescuento(e.target.value as typeof tipoDescuento)} className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2"><option value="referido">Referido · 5 %</option><option value="agenda">Agenda · 10 %</option><option value="especial">Fecha especial · 15 %</option></select></label>
             <p className="text-xs text-gray-500">Se aplica un solo descuento sobre el subtotal.</p>
             {tipoDescuento === 'referido' && <div>
               <label className="text-sm">Placa de quien refiere<input required maxLength={20} value={placaReferido} onChange={e => setPlacaReferido(e.target.value.toUpperCase())} className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2" /></label>

@@ -4,7 +4,7 @@ import api from '../services/api'
 import {errorSoporte} from '../components/soporte/Conversacion'
 import {cop} from '../components/CobroResumen'
 import PersonalPage from './PersonalPage'
-import InstalacionesPage from './InstalacionesPage'
+import RecepcionesPage from './RecepcionesPage'
 import VentasPage from './VentasPage'
 import InventarioPage from './InventarioPage'
 type Sede={id:string;nombre:string;operativa:boolean}
@@ -12,7 +12,7 @@ type Indicadores={ventas_cop:number;instalaciones_mes:number;sin_precio:number;g
 type Direccion={direccion:string;ubicacion:string;revision:number}
 type Registro={id:string;titulo?:string;categoria?:string;vencimiento?:string;completado?:boolean;revision?:number;instalacion_id?:number;placa?:string;motivo?:string;descripcion?:string;fecha_atencion?:string}
 const categorias:Record<string,string>={contrato:'Renovación de contrato',luz:'Servicio de luz',agua:'Servicio de agua',internet:'Servicio de internet',otro:'Otro pendiente'}
-const accesos=[['ventas','Ventas','Ventas del mes y liquidaciones.'],['inventario','Inventario','Material disponible en esta sede.'],['empleados','Empleados','Personas y capacidades del equipo.'],['garantias','Garantías','Consulta las atenciones registradas.'],['pendientes','Pendientes','Contratos, servicios y vencimientos.'],['registro','Instalaciones','Historial de instalaciones de la sede.']]
+const accesos=[['ventas','Ventas','Ventas del mes y liquidaciones.'],['inventario','Inventario','Material disponible en esta sede.'],['empleados','Empleados','Personas y capacidades del equipo.'],['garantias','Garantías','Consulta las atenciones registradas.'],['pendientes','Pendientes','Contratos, servicios y vencimientos.'],['recepciones','Recepciones QR','Datos enviados por los clientes.']]
 export default function PanelSede({sede,alCambiar}:{sede:Sede;alCambiar:()=>void}){
  const [savedVista,setVista]=useNavigation(`sede:${sede.id}:vista`,'inicio')
  const vista=['inicio',...accesos.map(a=>a[0])].includes(savedVista)?savedVista:'inicio'
@@ -31,7 +31,7 @@ export default function PanelSede({sede,alCambiar}:{sede:Sede;alCambiar:()=>void
  {vista!=='inicio'&&<button className="gerencia-volver" onClick={()=>abrir('inicio')}>← Volver al resumen de la sede</button>}
  {vista==='inicio'&&<>{indicadores?<><div className="sede-indicadores"><button onClick={()=>abrir('ventas')}><span>Ventas del mes</span><strong>{cop(indicadores.ventas_cop)}</strong><small>{indicadores.instalaciones_mes} instalaciones · {indicadores.mes}</small></button><button onClick={()=>abrir('garantias')}><span>Garantías registradas este mes</span><strong>{indicadores.garantias_mes}</strong><small>Atenciones por fecha registrada</small></button><button onClick={()=>abrir('pendientes')}><span>Pendientes administrativos</span><strong>{indicadores.pendientes}</strong><small>Contratos y servicios por atender</small></button></div>{indicadores.sin_precio>0&&<p className="gerencia-nota">{indicadores.sin_precio} instalaciones del mes no tienen valor registrado y no suman al total.</p>}<p className="gerencia-nota">Ventas acumuladas hasta hoy, después de descuentos y sin instalaciones anuladas.</p></>:<p role="status">{error?'No se pudieron cargar los indicadores.':'Consultando el resumen de la sede…'}</p>}
  <div className="sede-modulos">{accesos.map(([id,label,descripcion])=><button key={id} onClick={()=>abrir(id)}><strong>{label}</strong><span>{descripcion}</span></button>)}</div><button className="gerencia-volver" onClick={()=>{setError('');setRevision(v=>v+1)}}>Actualizar resumen</button></>}
- {vista==='ventas'&&<VentasPage/>}{vista==='inventario'&&<InventarioPage/>}{vista==='empleados'&&<PersonalPage sedeInicial={sede.id} sedeFija alCambiar={alCambiar}/>}{vista==='registro'&&<InstalacionesPage/>}
+ {vista==='ventas'&&<VentasPage/>}{vista==='inventario'&&<InventarioPage/>}{vista==='empleados'&&<PersonalPage sedeInicial={sede.id} sedeFija alCambiar={alCambiar}/>}{vista==='recepciones'&&<RecepcionesPage/>}
  {['garantias','pendientes'].includes(vista)&&<><div className="gerencia-section-title"><h3>{vista==='garantias'?'Garantías de la sede':'Pendientes de la sede'}</h3>{vista==='pendientes'&&<button className="gerencia-primary" onClick={()=>setNuevo(v=>!v)}>Agregar pendiente</button>}</div>
  {vista==='garantias'&&<p className="gerencia-nota">Historial de atenciones registradas. Estos registros aún no distinguen garantías abiertas y resueltas.</p>}
  {vista==='pendientes'&&<label className="sede-filtro">Mostrar<select value={String(completados)} onChange={e=>{setCompletados(e.target.value==='true');setPagina(0)}}><option value="false">Por atender</option><option value="true">Completados</option></select></label>}

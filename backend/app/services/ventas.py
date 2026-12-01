@@ -1,5 +1,5 @@
 from calendar import monthrange
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from zoneinfo import ZoneInfo
 from sqlalchemy.orm import Session
 from sqlalchemy import select
@@ -9,12 +9,15 @@ from app.models.instalacion import Instalacion
 BOGOTA = ZoneInfo('America/Bogota')
 
 
-def resumen_ventas(db: Session, anio: int, mes: int, corte: str, *, acumulado=False, ahora=None):
+def resumen_ventas(db: Session, anio: int, mes: int, corte: str, *, acumulado=False, ahora=None, intervalo=None, por_instalacion=False):
     ultimo = monthrange(anio, mes)[1]
     desde = 16 if corte == 'segunda' else 1
     hasta = 15 if corte == 'primera' else ultimo
     inicio = datetime(anio, mes, desde, tzinfo=BOGOTA)
     fin = datetime(anio + (mes == 12), 1 if mes == 12 else mes + 1, 1, tzinfo=BOGOTA) if hasta == ultimo else datetime(anio, mes, 16, tzinfo=BOGOTA)
+    if intervalo:
+        inicio=datetime.combine(intervalo[0],datetime.min.time(),tzinfo=BOGOTA)
+        fin=datetime.combine(intervalo[1]+timedelta(days=1),datetime.min.time(),tzinfo=BOGOTA)
     ahora = ahora or datetime.now(timezone.utc)
     consulta = db.query(Instalacion).filter(Instalacion.fecha >= inicio.astimezone(timezone.utc), Instalacion.fecha < fin.astimezone(timezone.utc), Instalacion.estado != 'anulado').order_by(Instalacion.fecha, Instalacion.id)
     if acumulado:
@@ -54,6 +57,10 @@ def resumen_ventas(db: Session, anio: int, mes: int, corte: str, *, acumulado=Fa
     q = select(realizados, confirmaciones.c.trabajador_id, trabajadores.c.nombre).select_from(
         realizados.join(confirmaciones, realizados.c.confirmacion_id == confirmaciones.c.id).join(trabajadores, trabajadores.c.id == confirmaciones.c.trabajador_id)
     ).where(confirmaciones.c.created_at >= inicio.astimezone(timezone.utc), confirmaciones.c.created_at < fin.astimezone(timezone.utc))
+    if por_instalacion:
+        q = select(realizados, confirmaciones.c.trabajador_id, trabajadores.c.nombre).select_from(
+            realizados.join(confirmaciones, realizados.c.confirmacion_id==confirmaciones.c.id).join(trabajadores, trabajadores.c.id==confirmaciones.c.trabajador_id).join(Instalacion, Instalacion.id==realizados.c.instalacion_id)
+        ).where(Instalacion.fecha>=inicio.astimezone(timezone.utc),Instalacion.fecha<fin.astimezone(timezone.utc),Instalacion.estado!='anulado')
     if acumulado: q = q.where(confirmaciones.c.created_at <= ahora.astimezone(timezone.utc))
     for item in db.execute(q).mappings():
         persona = instaladores.setdefault(item['trabajador_id'], {'nombre':item['nombre'],'secciones':0,'total_cop':0,'trabajos':[],'instalaciones':0})
@@ -64,4 +71,4 @@ def resumen_ventas(db: Session, anio: int, mes: int, corte: str, *, acumulado=Fa
         totales['instaladores_cop'] += item['valor_cop']
         persona['trabajos'].append({'codigo':codigo,'vidrio':item['vidrio'],'panel':None,'valor_cop':item['valor_cop']})
     fecha_hasta = min(datetime(anio, mes, hasta).date(), ahora.astimezone(BOGOTA).date()) if acumulado else datetime(anio, mes, hasta).date()
-    return {'actualizado_en': ahora, 'desde': inicio.date(), 'hasta': fecha_hasta, 'cantidad': len(filas), 'totales': totales, 'instaladores': list(instaladores.values()), 'medios': medios, 'registros': registros, 'sin_precio': sin_precio, 'sin_liquidacion': sin_liquidacion}
+    return {'actualizado_en': ahora, 'desde': inicio.date(), 'hasta': intervalo[1] if intervalo else fecha_hasta, 'cantidad': len(filas), 'totales': totales, 'instaladores': list(instaladores.values()), 'medios': medios, 'registros': registros, 'sin_precio': sin_precio, 'sin_liquidacion': sin_liquidacion}

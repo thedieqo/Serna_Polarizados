@@ -1,3 +1,4 @@
+from datetime import date
 """
 Endpoints API v1 para Instalaciones - T-008.2.6
 ===============================================
@@ -9,7 +10,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 from typing import List, Optional
 
-from app.core.auth import require_admin_identity, require_write_access
+from app.core.auth import require_admin_identity, require_write_access, require_sede
 from app.core.catalogs import catalogos_response
 from app.core.config import settings
 from app.db.schema_status import get_schema_status
@@ -81,10 +82,11 @@ def create_registro(
     payload: RegistroInstalacionCreate,
     db: Session = Depends(get_db),
     administrador: str = Depends(require_admin_identity),
+    sede: str = Depends(require_sede),
 ):
     require_write_access(settings)
     try:
-        return guardar_registro(db, payload)
+        return guardar_registro(db, payload, sede=sede)
     except RegistroConflictError as exc:
         detail = {"code": exc.code, "message": exc.message}
         if exc.fields:
@@ -109,9 +111,20 @@ def read_referido(placa: str, db: Session = Depends(get_db)):
 
 
 @router.get("/ventas/resumen")
-def read_ventas(anio: int = Query(ge=2000, le=2100), mes: int = Query(ge=1, le=12), corte: str = Query(default="mes", pattern="^(mes|primera|segunda)$"), db: Session = Depends(get_db)):
+def read_ventas(anio: int = Query(ge=2000, le=2100), mes: int = Query(ge=1, le=12), corte: str = Query(default="mes", pattern="^(mes|primera|segunda)$"), db: Session = Depends(get_db), sede: str = Depends(require_sede), instaladores_desde: date | None = None, instaladores_hasta: date | None = None):
     from app.services.ventas import resumen_ventas
     reporte = resumen_ventas(db, anio, mes, corte)
+    if (instaladores_desde is None) != (instaladores_hasta is None):
+        raise HTTPException(422,'Indica ambas fechas del corte de instaladores')
+    if instaladores_desde is None and sede=='el-carmen' and (anio,mes)==(2026,12):
+        instaladores_desde,instaladores_hasta=date(2026,11,30),date(2026,12,14)
+    if instaladores_desde is not None:
+        if instaladores_hasta < instaladores_desde or (instaladores_hasta-instaladores_desde).days>366:
+            raise HTTPException(422,'El corte debe ser de hasta un año y terminar después de su inicio')
+        honorarios=resumen_ventas(db,anio,mes,'mes',intervalo=(instaladores_desde,instaladores_hasta),por_instalacion=True)
+        reporte['instaladores']=honorarios['instaladores']
+        reporte['totales']['instaladores_cop']=honorarios['totales']['instaladores_cop']
+        reporte['corte_instaladores']={'desde':instaladores_desde,'hasta':instaladores_hasta,'por_instalacion':True}
     reporte['acumulado_mes'] = resumen_ventas(db, anio, mes, 'mes', acumulado=True)
     return reporte
 
@@ -137,6 +150,7 @@ def create_novedad_garantia(
     payload: NovedadGarantiaCreate,
     db: Session = Depends(get_db),
     administrador: str = Depends(require_admin_identity),
+    sede: str = Depends(require_sede),
 ):
     require_write_access(settings)
     if payload.instalacion_id != instalacion_id:

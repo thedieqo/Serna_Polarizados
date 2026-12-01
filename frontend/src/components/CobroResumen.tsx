@@ -1,5 +1,5 @@
 import type { DesglosePrecios } from '../types/instalacion'
-export const mediosPago: Record<string, string> = { efectivo: 'Efectivo', transferencia: 'Transferencia', tarjeta_credito: 'Tarjeta de crédito', sistecredito: 'Sistecrédito', addi: 'Addi' }
+export const mediosPago: Record<string, string> = { efectivo: 'Efectivo', tarjeta_debito: 'Tarjeta débito', transferencia: 'Transferencia', tarjeta_credito: 'Tarjeta de crédito', sistecredito: 'Sistecrédito', addi: 'Addi' }
 export const cop = (n: number | null | undefined) => n == null ? 'Pendiente de definir' : new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 }).format(n)
 export default function CobroResumen({ desglose }: { desglose?: DesglosePrecios | null }) {
   if (!desglose) return null

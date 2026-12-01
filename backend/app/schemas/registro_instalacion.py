@@ -85,7 +85,7 @@ class DesglosePrecios(BaseModel):
 
 
 class PagoInput(InputModel):
-    medio: Literal['efectivo', 'transferencia', 'tarjeta_credito', 'sistecredito', 'addi']
+    medio: Literal['efectivo', 'transferencia', 'tarjeta_debito', 'tarjeta_credito', 'sistecredito', 'addi']
     monto_cop: int = Field(gt=0, le=1000000000, strict=True)
     referencia: str | None = Field(default=None, max_length=120)
 
@@ -205,6 +205,8 @@ class DetalleVidrioInput(InputModel):
 
 
 class RegistroInstalacionCreate(InputModel):
+    recepcion_id: str | None = Field(default=None, pattern=r"^[a-f0-9-]{36}$")
+    total_acordado_cop: int | None = Field(default=None, strict=True, gt=0, le=1000000000)
     cliente: ClienteRegistroInput
     vehiculo: VehiculoRegistroInput
     tipo_factura: str
@@ -285,6 +287,10 @@ class RegistroInstalacionPreview(BaseModel):
 
 def cobro_registro(payload):
     subtotal = calcular_desglose(payload.detalles)['total_cop']
+    if payload.total_acordado_cop is not None:
+        if not payload.recepcion_id or payload.tipo_descuento != 'ninguno':
+            raise ValueError('El valor acordado requiere recepción y no admite un segundo descuento')
+        return calcular_cobro(payload.total_acordado_cop, 0, None, payload.pagos)
     porcentaje = {'ninguno':0, 'referido':5, 'agenda':10, 'especial':15}[payload.tipo_descuento]
     descuento = (subtotal * porcentaje + 50) // 100 if subtotal is not None else 0
     if payload.descuento_cop not in (0, descuento):
