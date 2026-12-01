@@ -244,6 +244,9 @@ def guardar_registro(
             if not recepcion or recepcion['instalacion_id'] is not None:
                 raise RegistroConflictError('RECEPCION_NO_DISPONIBLE','La recepción ya fue registrada o no pertenece a esta sede')
             original = recepcion['datos']
+            soportados = {'Polarizado High definition','Película High definition','Polarizado Ultra Hd','Película Ultra Hd','Polarizado Color Stable 3M','Película Color Stable 3M','Polarizado Ceramic IR 3M','Película Ceramic IR 3M'}
+            if any(producto not in soportados for producto in original['productos']):
+                raise RegistroConflictError('SERVICIO_PENDIENTE','La recepción está guardada. Este servicio aún requiere configurar su registro; no lo registres como otro producto.')
             if (payload.cliente.nombre != original['nombre'] or payload.cliente.documento != original['documento'] or payload.cliente.email != original['email'] or payload.vehiculo.placa != original['placa'] or payload.vehiculo.marca != original['vehiculo']):
                 raise RegistroConflictError('DATOS_CLIENTE','Los datos enviados por el cliente deben conservarse')
         referido = None

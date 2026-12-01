@@ -43,3 +43,8 @@ class RecepcionTests(TestCase):
   p.cliente.nombre='Cambiado'
   with self.assertRaises(RegistroConflictError):guardar_registro(self.db,p,sede='el-carmen')
   self.assertEqual(self.db.scalar(select(func.count()).select_from(instalaciones)),0)
+
+ def test_servicio_no_configurado_no_se_guarda_como_polarizado(self):
+  self.datos['productos']=['PPF'];recibir(Recepcion(**self.datos),self.db)
+  with self.assertRaises(RegistroConflictError):guardar_registro(self.db,self.payload(),sede='el-carmen')
+  self.assertEqual(self.db.scalar(select(func.count()).select_from(instalaciones)),0)
