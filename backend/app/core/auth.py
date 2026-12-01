@@ -80,7 +80,7 @@ async def require_admin_identity(
             status_code=status.HTTP_403_FORBIDDEN,
             detail={"code": "CORREO_NO_VERIFICADO", "message": "El correo de la sesión no está verificado"},
         )
-    if not roles_permitidos(identity.email, settings):
+    if not roles_permitidos(identity.email, settings) and not sedes_administrativas_aprobadas(identity.email):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail={"code": "USUARIO_NO_AUTORIZADO", "message": "Esta identidad no está autorizada"},
@@ -127,11 +127,23 @@ async def require_role_access(request: Request, identity: VerifiedIdentity = Dep
     return rol
 
 
+def sedes_administrativas_aprobadas(email):
+    from sqlalchemy import select
+    from app.db.session import engine
+    from app.db.gerencia_tables import equipo
+    from app.db.personal_tables import fichas
+    with engine.connect() as conn:
+        return list(conn.execute(select(equipo.c.sede).join(fichas, fichas.c.empleado_id==equipo.c.id).where(
+            equipo.c.email==email.strip().lower(),equipo.c.perfil.in_(['administrador','auxiliar_administrativo']),
+            equipo.c.activo.is_(True),fichas.c.estado=='activo')).scalars())
+
+
 def acceso_sede(email, rol, sede, settings):
     if email.strip().lower() == CORREO_EL_CARMEN and sede != 'el-carmen': return False
     if sede not in SEDES: return False
     if rol != 'instalador':
-        return sede in sedes_perfil(email, rol, settings)
+        if sede in sedes_perfil(email, rol, settings): return True
+        return rol=='administrador' and sede in sedes_administrativas_aprobadas(email)
     # La cuenta temporal puede entrar sin asignación, pero no confirmar trabajos.
     from app.core.roles import CUENTA_PRUEBAS
     if email.lower() == CUENTA_PRUEBAS:
@@ -163,6 +175,7 @@ def accesos_identidad(identity, settings):
     # La cuenta temporal conserva sus permisos explícitos; las demás requieren aprobación real.
     if identity.email.lower() != CUENTA_PRUEBAS:
         permisos['instalador'] = sedes_instalador_aprobado(identity.email)
+        permisos['administrador'] = sorted(set(permisos['administrador']) | set(sedes_administrativas_aprobadas(identity.email)))
     if identity.email.strip().lower() == CORREO_EL_CARMEN:
         permisos = {rol:[s for s in sedes if s == 'el-carmen'] for rol,sedes in permisos.items()}
     perfiles = [{'rol':rol, 'sedes':[{'id':sede,'nombre':SEDES[sede]['nombre']} for sede in sedes]}

@@ -50,20 +50,23 @@ def guardar_ficha(db,p,datos,estado):
   db.execute(update(fichas).where(fichas.c.empleado_id==p['id']).values(**values))
  else: db.execute(insert(fichas).values(empleado_id=p['id'],**values))
 
-def faltantes(db,p,d):
- fields={'nombres':'nombres','apellidos':'apellidos','documento':'cédula','telefono':'teléfono','grupo_sanguineo':'grupo sanguíneo','eps':'EPS','capacidades':'capacidades'}
+def faltantes(db,p,d,tipos=None):
+ fields={'nombres':'nombres','apellidos':'apellidos','documento':'cédula','telefono':'teléfono'}
  missing=[label for k,label in fields.items() if not d.get(k)]
  if not p['sede'] and p['perfil'] not in GLOBALES: missing.append('sede')
- if not db.scalar(select(archivos.c.tipo).where(archivos.c.empleado_id==p['id'],archivos.c.tipo=='foto')): missing.append('foto')
+ tiene_foto='foto' in tipos if tipos is not None else bool(db.scalar(select(archivos.c.tipo).where(archivos.c.empleado_id==p['id'],archivos.c.tipo=='foto')))
+ if not tiene_foto: missing.append('foto')
  return missing
 
-def publico(db,p,completo=False):
- f=ficha(db,p['id']); d=f['datos']; tipos=list(db.scalars(select(archivos.c.tipo).where(archivos.c.empleado_id==p['id'])))
+def publico(db,p,completo=False,f=None,tipos=None):
+ f=f if f is not None else ficha(db,p['id']); d=f['datos']
+ tipos=tipos if tipos is not None else list(db.scalars(select(archivos.c.tipo).where(archivos.c.empleado_id==p['id'])))
  out={k:p[k] for k in ('id','nombre','email','perfil','sede','revision','es_prueba')}
  out.update(nombre_corto=' '.join([d.get('nombres','').split(' ')[0],d.get('apellidos','').split(' ')[0]]).strip() or p['nombre'],
   estado=f['estado'] if p['activo'] else ('pendiente' if f['estado']=='pendiente' else 'inactivo'),
-  telefono=d.get('telefono',''),capacidades=d.get('capacidades',[]),foto='foto' in tipos)
- if completo: out.update(datos=d,archivos=tipos,faltantes=faltantes(db,p,d))
+  telefono=d.get('telefono',''),capacidades=d.get('capacidades',[]),foto='foto' in tipos,
+  listo_para_activar=not faltantes(db,p,d,tipos))
+ if completo: out.update(datos=d,archivos=tipos,faltantes=faltantes(db,p,d,tipos))
  return out
 
 class Datos(BaseModel):
@@ -99,7 +102,12 @@ def listar(sede:str|None=None,q:str=Query('',max_length=100),disponibles:bool=Fa
   query=query.join(fichas,fichas.c.empleado_id==equipo.c.id).where(equipo.c.sede!=a['sede'],equipo.c.activo.is_(True),fichas.c.estado=='activo')
  if q: query=query.where(equipo.c.nombre.ilike('%'+q+'%'))
  rows=db.execute(query.order_by(equipo.c.nombre,equipo.c.id).limit(51).offset(offset)).mappings().all()
- result=[publico(db,r) for r in rows[:50]]
+ ids=[r['id'] for r in rows[:50]]
+ detalles={r['empleado_id']:dict(r) for r in db.execute(select(fichas).where(fichas.c.empleado_id.in_(ids))).mappings()} if ids else {}
+ tipos_por_persona={ident:[] for ident in ids}
+ if ids:
+  for ident,tipo in db.execute(select(archivos.c.empleado_id,archivos.c.tipo).where(archivos.c.empleado_id.in_(ids))):tipos_por_persona[ident].append(tipo)
+ result=[publico(db,r,f=detalles.get(r['id'],{'datos':{},'estado':'pendiente'}),tipos=tipos_por_persona[r['id']]) for r in rows[:50]]
  if disponibles and not a['gerente']:
   result=[{k:v for k,v in r.items() if k not in ('email','telefono')} for r in result]
  return {'empleados':result,'hay_mas':len(rows)>50}

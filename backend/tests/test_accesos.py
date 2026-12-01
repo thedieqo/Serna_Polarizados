@@ -8,7 +8,9 @@ from app.core.token_verifier import VerifiedIdentity
 from app.main import app
 
 class AccesosTests(TestCase):
-    def setUp(self): self.settings=Settings(ADMIN_EMAILS=CUENTA_PRUEBAS+',admin@example.com')
+    def setUp(self):
+        stub=patch('app.core.auth.sedes_administrativas_aprobadas',return_value=[]);stub.start();self.addCleanup(stub.stop)
+        self.settings=Settings(ADMIN_EMAILS=CUENTA_PRUEBAS+',admin@example.com')
     def identidad(self,email,verified=True):
         return VerifiedIdentity(email=email,email_verified=verified,subject='test',role='authenticated')
     def test_correo_no_verificado_no_consulta_permisos(self):

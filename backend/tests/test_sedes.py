@@ -1,3 +1,4 @@
+from unittest.mock import patch
 import asyncio
 from unittest import TestCase
 from fastapi import HTTPException
@@ -11,6 +12,7 @@ from app.db.registro_tables import instalaciones
 
 class SedesTests(TestCase):
     def setUp(self):
+        stub=patch('app.core.auth.sedes_administrativas_aprobadas',return_value=[]);stub.start();self.addCleanup(stub.stop)
         self.settings=Settings(ADMIN_EMAILS='uno@example.com,dos@example.com,tres@example.com')
     def identity(self,email,verified=True):
         return VerifiedIdentity(email=email,email_verified=verified,subject='test',role='authenticated')

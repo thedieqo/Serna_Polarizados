@@ -1,3 +1,4 @@
+import {limpiarFotosPersonal} from '../services/fotosPersonal'
 import {accesoInicial} from '../lib/accesoInicial'
 import {createContext,useCallback,useContext,useEffect,useMemo,useRef,useState,type ReactNode} from 'react'
 import type {Session} from '@supabase/supabase-js'
@@ -21,7 +22,7 @@ export function AuthProvider({children}:{children:ReactNode}){
   const actual=++revision.current
   setLoading(true);setError(null)
   try{
-   const {data}=await api.get<Accesos>('/auth/accesos')
+   const {data}=await api.get<Accesos>('/auth/accesos',{timeout:60000})
    if(actual!==revision.current)return
    setEmail(data.email);setPerfiles(data.perfiles);setAuthorized(false);setRol(null)
    if(!data.perfiles.length){setError(data.authorization_code==='CORREO_NO_VERIFICADO'?'Tu correo aún no está verificado.':'Tu cuenta no tiene acceso asignado. Contacta a Gerencia.');return}
@@ -29,7 +30,7 @@ export function AuthProvider({children}:{children:ReactNode}){
    if(!inicial){sessionStorage.removeItem('serna-rol');sessionStorage.removeItem('serna-sede');return}
    const {rol:r,sede:s}=inicial
    sessionStorage.setItem('serna-rol',r!);sessionStorage.setItem('serna-sede',s!)
-   const respuesta=await api.get<SessionStatus>('/auth/session')
+   const respuesta=await api.get<SessionStatus>('/auth/session',{timeout:60000})
    if(actual!==revision.current)return
    setAuthorized(respuesta.data.authorized&&Boolean(respuesta.data.rol));setRol(respuesta.data.rol)
    if(!respuesta.data.authorized)setError('Tu acceso cambió. Contacta a Gerencia o utiliza otra cuenta.')
@@ -40,7 +41,7 @@ export function AuthProvider({children}:{children:ReactNode}){
   if(!supabase){setLoading(false);return}
   let active=true
   const client=supabase
-  const reset=()=>{revision.current++;setSession(null);setEmail(null);setRol(null);setPerfiles([]);setAuthorized(false);setLoading(false);setError(null)}
+  const reset=()=>{limpiarFotosPersonal();revision.current++;setSession(null);setEmail(null);setRol(null);setPerfiles([]);setAuthorized(false);setLoading(false);setError(null)}
   let identity:string|null=null
   let eventReceived=false
   const receive=(next:Session|null)=>{
@@ -49,6 +50,7 @@ export function AuthProvider({children}:{children:ReactNode}){
    // Supabase emite SIGNED_IN también al recuperar el foco. Un token nuevo
    // no cambia el usuario ni debe desmontar su espacio de trabajo.
    if(identity===next.user.id)return
+   limpiarFotosPersonal()
    identity=next.user.id
    revision.current++
    setAuthorized(false);setRol(null);setPerfiles([])
@@ -82,7 +84,7 @@ export function AuthProvider({children}:{children:ReactNode}){
   // Validar el destino antes de cambiar el contexto global. La pantalla actual
   // permanece montada y un error no la devuelve al inicio.
   const actual=++revision.current
-  const {data}=await api.get<SessionStatus>('/auth/session',{headers:{'X-Rol':r,'X-Sede':s}})
+  const {data}=await api.get<SessionStatus>('/auth/session',{timeout:60000,headers:{'X-Rol':r,'X-Sede':s}})
   if(actual!==revision.current)throw new Error('La sesión cambió')
   if(!data.authorized||data.rol!==r)throw new Error('Acceso no disponible')
   sessionStorage.setItem('serna-rol',r);sessionStorage.setItem('serna-sede',s)

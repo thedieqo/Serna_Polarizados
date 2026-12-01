@@ -18,7 +18,7 @@ const esbuild=require(path.join(root,'node_modules/esbuild'));
  function Screen(){const [view,setView]=useNavigation('sede:el-carmen:vista','inicio');window.setView=setView;useEffect(()=>{window.mounts++},[]);return <div>{view}<input aria-label="Borrador"/></div>}
  function Shell(){const a=useAuth();window.auth=a;return a.loading?'Cargando':a.authorized?<Screen key={a.email}/>:<span>Sin acceso</span>}
  const root=createRoot(document.getElementById('app'));window.render=()=>root.render(<AuthProvider><Shell/></AuthProvider>);window.unmount=()=>root.render(null);window.render();
- `,loader:'tsx'},bundle:true,write:false,format:'iife',plugins:[{name:'mock',setup(b){b.onResolve({filter:/services\/api$/},()=>({path:'api',namespace:'mock'}));b.onResolve({filter:/lib\/supabase$/},()=>({path:'supabase',namespace:'mock'}));b.onLoad({filter:/.*/,namespace:'mock'},a=>({contents:a.path==='api'?'export default window.api':'export const supabase=window.client;export const supabaseConfigured=true;',loader:'js'}))}}]});
+ `,loader:'tsx'},bundle:true,write:false,format:'iife',plugins:[{name:'mock',setup(b){b.onResolve({filter:/(services\/api|^\.\/api)$/},()=>({path:'api',namespace:'mock'}));b.onResolve({filter:/lib\/supabase$/},()=>({path:'supabase',namespace:'mock'}));b.onLoad({filter:/.*/,namespace:'mock'},a=>({contents:a.path==='api'?'export default window.api':'export const supabase=window.client;export const supabaseConfigured=true;',loader:'js'}))}}]});
  w.eval(result.outputFiles[0].text);
  const wait=()=>new Promise(r=>setTimeout(r,60));await wait();
  assert.equal(calls,2,'Una sola validación inicial de permisos');

@@ -3,7 +3,7 @@ from datetime import datetime,timezone
 from uuid import UUID,uuid4
 from fastapi import APIRouter,Depends,HTTPException,Query
 from pydantic import BaseModel,ConfigDict,Field,model_validator
-from sqlalchemy import select,insert,update,func,Integer,case
+from sqlalchemy import select,insert,update,func,Integer,case,text
 from sqlalchemy.exc import IntegrityError
 from app.api.v1.soporte import get_soporte_db,require_gerencia
 from app.core.auth import require_write_access
@@ -66,8 +66,20 @@ def listar(q:str=Query('',max_length=120),sede:str|None=None,perfil:str|None=Non
  filas=db.execute(consulta.order_by(equipo.c.nombre,equipo.c.id).offset(offset).limit(51)).mappings().all()
  return {'empleados':[resumen_empleado(r) for r in filas[:50]],'hay_mas':len(filas)>50}
 
+def validar_correo_compartido(db,payload,ident=None):
+ # Serialize checks for the same address, including across roles and branches.
+ if db.bind.dialect.name=='postgresql':
+  db.execute(text('SELECT pg_advisory_xact_lock(hashtext(:email))'),{'email':payload.email})
+ q=select(equipo).where(equipo.c.email==payload.email)
+ if ident:q=q.where(equipo.c.id!=str(ident))
+ administrativos={'administrador','auxiliar_administrativo'}
+ for row in db.execute(q).mappings():
+  if not (payload.perfil in administrativos and row['perfil'] in administrativos and payload.sede==row['sede'] and payload.perfil!=row['perfil']):
+   raise HTTPException(409,'Este correo ya está registrado. Solo administrador y auxiliar de la misma sede pueden compartirlo.')
+
 @router.post('/empleados',dependencies=[Depends(require_write_access)])
 def crear(payload:Datos,identity=Depends(require_gerencia),db=Depends(get_soporte_db)):
+ validar_correo_compartido(db,payload)
  ident=str(uuid4());datos=payload.model_dump()|{'id':ident,'activo':False,'es_prueba':True,'revision':1}
  try:
   db.execute(insert(equipo).values(**datos));auditar(db,ident,identity.email,'creado','Registro de prueba',None,datos);db.commit()
@@ -86,10 +98,12 @@ def editar(ident:UUID,payload:Edicion,identity=Depends(require_gerencia),db=Depe
  antes=obtener(db,ident,payload.revision)
  from app.api.v1.personal import ficha
  f=ficha(db,ident)
- if f['estado']=='activo' and any(getattr(payload,k)!=antes[k] for k in ('email','perfil','sede')):
+ administrativo_misma_sede=antes['perfil'] in ('administrador','auxiliar_administrativo') and payload.perfil==antes['perfil'] and payload.sede==antes['sede']
+ if f['estado']=='activo' and not administrativo_misma_sede and any(getattr(payload,k)!=antes[k] for k in ('email','perfil','sede')):
   raise HTTPException(409,detail='Desactiva primero para cambiar correo o cargo. Para cambiar de sede utiliza Traslados.')
  if f['estado']=='activo' and payload.nombre!=antes['nombre']:
   raise HTTPException(409,detail='Actualiza el nombre desde la ficha del empleado.')
+ validar_correo_compartido(db,payload,ident)
  datos=payload.model_dump(exclude={'revision','motivo'});despues=antes|datos|{'revision':antes['revision']+1}
  try:
   db.execute(update(equipo).where(equipo.c.id==str(ident)).values(**datos,revision=despues['revision'],updated_at=datetime.now(timezone.utc)))

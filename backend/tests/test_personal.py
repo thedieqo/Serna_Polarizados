@@ -96,3 +96,36 @@ class PersonalTests(GerenciaTests):
   with patch('app.services.personal.sincronizar_instalador'):
    r=self.c.post(ruta,headers=h,json=payload);self.assertEqual(r.status_code,200,r.text)
   with Session(self.bind) as db:self.assertTrue(db.scalar(select(trabajadores.c.activo)))
+ def test_datos_opcionales_no_bloquean_activacion(self):
+  p=self.perfil();d=p['datos']|{'eps':'','grupo_sanguineo':'','capacidades':[],'revision':p['revision'],'motivo':'Datos esenciales'}
+  r=self.c.put(self.url+'/empleados/'+p['id']+'/ficha',headers=self.h,json=d)
+  self.assertEqual(r.status_code,200,r.text)
+  self.assertEqual(r.json()['faltantes'],['foto'])
+  self.assertEqual(self.activar(r.json())['estado'],'activo')
+ def test_correo_compartido_solo_administrador_y_auxiliar_misma_sede(self):
+  self.crear();self.payload['perfil']='auxiliar_administrativo';self.crear()
+  for cambios in [{},{'sede':'mirolindo'},{'perfil':'instalador'}]:
+   r=self.c.post(self.base+'/empleados',headers=self.h,json=self.payload|cambios)
+   self.assertEqual(r.status_code,409,r.text)
+ def test_auxiliar_aprobado_acceso_revocable_solo_su_sede(self):
+  from unittest.mock import patch
+  from app.core.auth import acceso_sede,accesos_identidad
+  from app.core.token_verifier import VerifiedIdentity
+  from app.core.config import Settings
+  self.payload['perfil']='auxiliar_administrativo';p=self.perfil()
+  email=self.payload['email'];settings=Settings(ADMIN_EMAILS='')
+  identity=VerifiedIdentity(email=email,email_verified=True,subject='aux',role='authenticated')
+  with patch('app.db.session.engine',self.bind),patch('app.core.auth.sedes_instalador_aprobado',return_value=[]):
+   self.assertFalse(acceso_sede(email,'administrador','el-carmen',settings))
+   p=self.activar(p)
+   self.assertTrue(acceso_sede(email,'administrador','el-carmen',settings))
+   self.assertFalse(acceso_sede(email,'administrador','cali',settings))
+   self.assertFalse(acceso_sede(email,'gerencia','el-carmen',settings))
+   profiles=accesos_identidad(identity,settings)['perfiles'];self.assertEqual([p['rol'] for p in profiles],['administrador'])
+   r=self.c.put(self.base+'/empleados/'+p['id'],headers=self.h,json=self.payload|{'nombre':p['nombre'],'email':'nuevo@example.test','revision':p['revision'],'motivo':'Cambio autorizado de correo'})
+   self.assertEqual(r.status_code,200,r.text)
+   self.assertFalse(acceso_sede(email,'administrador','el-carmen',settings))
+   self.assertTrue(acceso_sede('nuevo@example.test','administrador','el-carmen',settings))
+   r=self.c.put(self.url+'/empleados/'+p['id']+'/estado',headers=self.h,json={'revision':r.json()['revision'],'activo':False,'motivo':'Retirar acceso'})
+   self.assertEqual(r.status_code,200,r.text)
+   self.assertFalse(acceso_sede('nuevo@example.test','administrador','el-carmen',settings))
