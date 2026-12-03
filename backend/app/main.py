@@ -70,3 +70,6 @@ app.include_router(panel_sede.router, prefix="/api/v1")
 
 from app.api.v1 import recepcion
 app.include_router(recepcion.router,prefix="/api/v1")
+
+from app.api.v1 import agenda
+app.include_router(agenda.router,prefix='/api/v1')

@@ -1,6 +1,6 @@
 """Perfiles autorizados por servidor. Cuenta temporal explícita para pruebas."""
 from app.core.sedes import SEDES, permitidas
-ROLES = ('gerencia','propietario','administrador','instalador')
+ROLES = ('gerencia','propietario','administrador','instalador','call_center')
 CUENTA_PRUEBAS = 'diegonangumaw@gmail.com'
 
 def roles_permitidos(email, settings):
@@ -10,11 +10,15 @@ def roles_permitidos(email, settings):
 
 def sedes_perfil(email, rol, settings):
     if rol not in roles_permitidos(email, settings): return []
-    if rol in ('gerencia','propietario'): return list(SEDES)
+    if rol in ('gerencia','propietario','call_center'): return list(SEDES)
     return permitidas(email, settings)
 
 
 def puede_usar_ruta(rol, metodo, ruta):
+    if ruta == '/api/v1/agenda/agentes':
+        return rol=='gerencia' or (metodo=='GET' and rol=='call_center')
+    if ruta == '/api/v1/agenda' or ruta.startswith('/api/v1/agenda/'):
+        return rol in ('gerencia','call_center') or (rol=='administrador' and metodo in ('GET','PUT'))
     if rol == 'gerencia':
         if metodo=='POST' and ruta.startswith('/api/v1/recepcion/'):return False
         # Gerencia consulta instalaciones por sede; su registro corresponde al administrador.

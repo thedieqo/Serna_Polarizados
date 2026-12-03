@@ -142,6 +142,7 @@ def sedes_administrativas_aprobadas(email):
 def acceso_sede(email, rol, sede, settings):
     if email.strip().lower() == CORREO_EL_CARMEN and sede != 'el-carmen': return False
     if sede not in SEDES: return False
+    if rol == 'call_center' and (sede in sedes_perfil(email,rol,settings) or call_center_aprobado(email)): return True
     if rol != 'instalador':
         if sede in sedes_perfil(email, rol, settings): return True
         return rol=='administrador' and sede in sedes_administrativas_aprobadas(email)
@@ -175,6 +176,7 @@ def accesos_identidad(identity, settings):
     permisos = {rol:sedes_perfil(identity.email, rol, settings) for rol in ROLES}
     # La cuenta temporal conserva sus permisos explícitos; las demás requieren aprobación real.
     if identity.email.lower() != CUENTA_PRUEBAS:
+        if call_center_aprobado(identity.email): permisos['call_center']=list(SEDES)
         permisos['instalador'] = sedes_instalador_aprobado(identity.email)
         permisos['administrador'] = sorted(set(permisos['administrador']) | set(sedes_administrativas_aprobadas(identity.email)))
     if identity.email.strip().lower() == CORREO_EL_CARMEN:
@@ -183,3 +185,11 @@ def accesos_identidad(identity, settings):
                 for rol, sedes in permisos.items() if sedes]
     return {'email':identity.email, 'perfiles':perfiles,
             'authorization_code':None if perfiles else 'USUARIO_NO_AUTORIZADO'}
+
+
+def call_center_aprobado(email):
+    from sqlalchemy import select
+    from app.db.session import engine
+    from app.db.agenda_tables import agentes
+    with engine.connect() as conn:
+        return conn.execute(select(agentes.c.id).where(agentes.c.email==email.strip().lower(),agentes.c.activo.is_(True))).first() is not None

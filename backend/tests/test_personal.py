@@ -1,3 +1,4 @@
+from unittest.mock import patch
 import base64
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -9,6 +10,7 @@ from app.main import app
 
 class PersonalTests(GerenciaTests):
  def setUp(self):
+  cc=patch('app.core.auth.call_center_aprobado',return_value=False);cc.start();self.addCleanup(cc.stop)
   super().setUp()
   app.dependency_overrides[get_settings]=lambda:Settings(ADMIN_EMAILS='diegonangumaw@gmail.com,sernapolarizadosibague.1@gmail.com',SUPABASE_URL='https://example.test',SUPABASE_PUBLISHABLE_KEY='qa',REGISTRO_WRITE_ENABLED=True)
   self.url='/api/v1/personal'

@@ -1,3 +1,4 @@
+import AgendaPage from './pages/AgendaPage'
 import ConfirmarRecepcion from './components/ConfirmarRecepcion'
 import RecepcionesPage, {type RecepcionCliente} from './pages/RecepcionesPage'
 import {useNavigation} from './lib/useNavigation'
@@ -16,9 +17,10 @@ import InstalacionesPage from './pages/InstalacionesPage'
 import LoginScreen from './components/LoginScreen'
 import { AuthProvider, useAuth } from './context/AuthContext'
 
-type Tab = 'recepciones' | 'personal' | 'gerencia' | 'nueva' | 'registro' | 'inventario' | 'ventas' | 'mi-trabajo' | 'instaladores' | 'mensajes'
+type Tab = 'agenda' | 'recepciones' | 'personal' | 'gerencia' | 'nueva' | 'registro' | 'inventario' | 'ventas' | 'mi-trabajo' | 'instaladores' | 'mensajes'
 
 const navItems: Array<{ id: Tab; label: string }> = [
+  {id:'agenda',label:'Agenda'},
   {id:'recepciones',label:'Recepciones QR'},
   { id: 'gerencia', label: 'Gerencia' },
   { id: 'personal', label: 'Empleados' },
@@ -45,7 +47,7 @@ function Workspace() {
   const [activeTab, setActiveTab] = useNavigation('tab','gerencia')
   const { loading, authorized, email, signOut, rol, entrar, perfiles } = useAuth()
 
-  const permitidas = rol === 'propietario' ? ['ventas'] : rol === 'instalador' ? ['mi-trabajo'] : rol === 'administrador' ? ['recepciones','nueva','registro','inventario','personal'] : ['gerencia','mensajes']
+  const permitidas = rol === 'call_center' ? ['agenda'] : rol === 'propietario' ? ['ventas'] : rol === 'instalador' ? ['mi-trabajo'] : rol === 'administrador' ? ['recepciones','agenda','nueva','registro','inventario','personal'] : ['gerencia','agenda','mensajes']
   const tab = permitidas.includes(activeTab) ? activeTab : permitidas[0]
 
   const [cambioError,setCambioError] = useState('')
@@ -103,10 +105,11 @@ function Workspace() {
       </nav>
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
-        {rol!=='gerencia'&&perfiles.find(p=>p.rol===rol)?.sedes.length!>1&&<div className="flex flex-wrap items-center justify-end gap-3 mb-6"><label className="text-sm" htmlFor="gerencia-sede">Sede de trabajo</label><select id="gerencia-sede" disabled={cambiando} className="rounded-lg border px-3 py-2 text-sm" value={sessionStorage.getItem('serna-sede')||''} onChange={e=>void abrir(tab,e.target.value)}>{perfiles.find(p=>p.rol===rol)?.sedes.map(s=><option key={s.id} value={s.id}>{s.nombre}</option>)}</select></div>}
+        {(rol!=='gerencia'||tab==='agenda')&&perfiles.find(p=>p.rol===rol)?.sedes.length!>1&&<div className="flex flex-wrap items-center justify-end gap-3 mb-6"><label className="text-sm" htmlFor="gerencia-sede">Sede de trabajo</label><select id="gerencia-sede" disabled={cambiando} className="rounded-lg border px-3 py-2 text-sm" value={sessionStorage.getItem('serna-sede')||''} onChange={e=>void abrir(tab,e.target.value)}>{perfiles.find(p=>p.rol===rol)?.sedes.map(s=><option key={s.id} value={s.id}>{s.nombre}</option>)}</select></div>}
         {cambioError&&<p role="alert">{cambioError}</p>}
         {rol === 'gerencia' && <div hidden={tab!=='gerencia'}><GerenciaPage seleccionarSede={async s=>{if(sessionStorage.getItem('serna-sede')!==s)await entrar('gerencia',s)}} /></div>}
         <div key={sessionStorage.getItem('serna-sede')}>
+        {tab === 'agenda' && <AgendaPage />}
         {tab === 'personal' && <PersonalPage sedeInicial={sessionStorage.getItem('serna-sede')||''} />}
         {tab === 'recepciones' && <RecepcionesPage onContinuar={r=>{setRecepcionEnCurso({sede:sessionStorage.getItem('serna-sede')||'',datos:r});setActiveTab('nueva')}} />}
         {(tab === 'nueva'||recepcionActual)&&<div hidden={tab!=='nueva'}>{recepcionActual?<ConfirmarRecepcion key={recepcionActual.id} recepcion={recepcionActual} onCancel={()=>{setRecepcionEnCurso(null);setActiveTab('recepciones')}}/>:<InstalacionForm/>}</div>}

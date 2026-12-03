@@ -12,6 +12,7 @@ from app.db.registro_tables import instalaciones
 
 class SedesTests(TestCase):
     def setUp(self):
+        cc=patch('app.core.auth.call_center_aprobado',return_value=False);cc.start();self.addCleanup(cc.stop)
         stub=patch('app.core.auth.sedes_administrativas_aprobadas',return_value=[]);stub.start();self.addCleanup(stub.stop)
         self.settings=Settings(ADMIN_EMAILS='uno@example.com,dos@example.com,tres@example.com')
     def identity(self,email,verified=True):

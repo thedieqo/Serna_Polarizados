@@ -9,6 +9,7 @@ from app.main import app
 
 class AccesosTests(TestCase):
     def setUp(self):
+        cc=patch('app.core.auth.call_center_aprobado',return_value=False);cc.start();self.addCleanup(cc.stop)
         stub=patch('app.core.auth.sedes_administrativas_aprobadas',return_value=[]);stub.start();self.addCleanup(stub.stop)
         self.settings=Settings(ADMIN_EMAILS=CUENTA_PRUEBAS+',admin@example.com')
     def identidad(self,email,verified=True):
@@ -34,7 +35,7 @@ class AccesosTests(TestCase):
         self.assertEqual(r['authorization_code'],'USUARIO_NO_AUTORIZADO')
     def test_cuenta_pruebas_conserva_roles_sin_elevar_otras_cuentas(self):
         r=accesos_identidad(self.identidad(CUENTA_PRUEBAS),self.settings)
-        self.assertEqual(len(r['perfiles']),4)
+        self.assertEqual(len(r['perfiles']),5)
         self.assertEqual(len(r['perfiles'][0]['sedes']),14)
     def test_http_headers_no_deciden_los_roles_descubiertos(self):
         app.dependency_overrides[get_current_identity]=lambda:self.identidad('calisp@gmail.com')
