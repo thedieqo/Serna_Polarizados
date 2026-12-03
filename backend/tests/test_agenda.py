@@ -22,7 +22,7 @@ class AgendaTests(TestCase):
   metadata.create_all(self.engine);self.db=Session(self.engine)
   self.db.execute(insert(agentes),[dict(id='prueba-1',nombre='Asesor Uno',email=None,activo=True),dict(id='real',nombre='Asesor Real',email='cc@example.com',activo=True)]);self.db.commit()
   self.identity=VerifiedIdentity(email=CUENTA_PRUEBAS,email_verified=True,subject='test',role='authenticated')
-  self.payload=Nueva(id=uuid4(),agente_id='prueba-1',fecha='2026-12-03T10:00:00-05:00',datos=dict(nombre='Cliente Prueba',telefono='3001234567',servicio='PPF'))
+  self.payload=Nueva(id=uuid4(),agente_id='prueba-1',fecha='2026-12-03T10:00:00-05:00',datos=dict(nombre='Cliente Prueba',telefono='3001234567',servicio='PPF',vehiculo='Nissan Versa'))
  def tearDown(self):
   app.dependency_overrides.clear();self.db.close();self.engine.dispose()
  def test_idempotencia_y_sede(self):
@@ -41,7 +41,7 @@ class AgendaTests(TestCase):
  def test_reprogramacion_trazabilidad_conflicto(self):
   crear(self.payload,'el-carmen',self.identity,self.db)
   cambio=Cambio(version=1,estado='agendada',fecha='2026-12-04T11:00:00-05:00')
-  for sede,rol in [('cali','call_center'),('el-carmen','administrador')]:
+  for sede,rol in [('cali','call_center')]:
    with self.assertRaises(HTTPException):cambiar(self.payload.id,cambio,sede,self.identity,rol,self.db)
   cambiar(self.payload.id,cambio,'el-carmen',self.identity,'call_center',self.db)
   with self.assertRaises(HTTPException):cambiar(self.payload.id,cambio,'el-carmen',self.identity,'call_center',self.db)
@@ -57,7 +57,7 @@ class AgendaTests(TestCase):
   app.dependency_overrides[get_soporte_db]=lambda:self.db
   app.dependency_overrides[require_write_access]=lambda:None
   with TestClient(app) as client:
-   for rol in ['administrador','instalador','propietario']:
+   for rol in ['instalador','propietario']:
     h={'X-Rol':rol,'X-Sede':'el-carmen'}
     self.assertEqual(client.post('/api/v1/agenda',headers=h,json=self.payload.model_dump(mode='json')).status_code,403)
     self.assertEqual(client.post('/api/v1/agenda/agentes',headers=h,json={'nombre':'Otro Asesor','email':'otro@example.com'}).status_code,403)
@@ -65,3 +65,27 @@ class AgendaTests(TestCase):
    self.assertEqual(client.post('/api/v1/agenda',headers=h,json=self.payload.model_dump(mode='json')).status_code,200)
    self.assertEqual(client.post('/api/v1/agenda/agentes',headers=h,json={'nombre':'Otro Asesor','email':'otro@example.com'}).status_code,403)
    self.assertEqual(client.get('/api/v1/clientes/',headers=h).status_code,403)
+ def test_admin_registra_presencial_sin_crear_perfil_callcenter(self):
+  p=self.payload.model_copy(update={'agente_id':None})
+  crear(p,'el-carmen',self.identity,self.db,'administrador')
+  row=self.db.execute(select(citas)).mappings().one()
+  self.assertTrue(row['agente_id'].startswith('admin:'))
+  self.assertEqual(self.db.scalar(select(func.count()).select_from(agentes)),2)
+  self.assertEqual(listar(date(2026,12,3),date(2026,12,3),'el-carmen',0,self.db)['citas'][0]['asesor'],'Administración de sede')
+ def test_quince_minutos_cambios_sede_y_contacto_compartido(self):
+  from datetime import timedelta
+  crear(self.payload,'el-carmen',self.identity,self.db)
+  for minutos in [-14,0,14]:
+   with self.assertRaises(HTTPException):crear(self.payload.model_copy(update={'id':uuid4(),'fecha':self.payload.fecha+timedelta(minutes=minutos)}),'el-carmen',self.identity,self.db)
+  crear(self.payload.model_copy(update={'id':uuid4(),'fecha':self.payload.fecha+timedelta(minutes=15)}),'el-carmen',self.identity,self.db)
+  cambiar(self.payload.id,Cambio(version=1,estado='agendada',contacto='enviado'),'el-carmen',self.identity,'call_center',self.db)
+  row=self.db.execute(select(citas).where(citas.c.id==str(self.payload.id))).mappings().one()
+  self.assertEqual(row['estado'],'agendada');self.assertEqual(row['historial'][-1]['contacto'],'enviado')
+  cambiar(self.payload.id,Cambio(version=2,estado='agendada',sede_destino='cali'),'el-carmen',self.identity,'call_center',self.db,Settings())
+  self.assertEqual(listar(date(2026,12,3),date(2026,12,3),'cali',0,self.db)['citas'][0]['agente_id'],'prueba-1')
+ def test_datos_minimos_y_opcionales(self):
+  from app.api.v1.agenda import Datos
+  from pydantic import ValidationError
+  Datos(nombre='Cliente',telefono='3001234567',vehiculo='Vehículo nuevo')
+  for extra in [{'email':'incorrecto'},{'documento':'1.234'},{'vehiculo':''}]:
+   with self.assertRaises(ValidationError):Datos(**(dict(nombre='Cliente',telefono='3001234567',vehiculo='Nuevo')|extra))

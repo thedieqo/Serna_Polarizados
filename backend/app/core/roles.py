@@ -18,7 +18,7 @@ def puede_usar_ruta(rol, metodo, ruta):
     if ruta == '/api/v1/agenda/agentes':
         return rol=='gerencia' or (metodo=='GET' and rol=='call_center')
     if ruta == '/api/v1/agenda' or ruta.startswith('/api/v1/agenda/'):
-        return rol in ('gerencia','call_center') or (rol=='administrador' and metodo in ('GET','PUT'))
+        return rol in ('gerencia','call_center') or (rol=='administrador' and metodo in ('GET','PUT','POST'))
     if rol == 'gerencia':
         if metodo=='POST' and ruta.startswith('/api/v1/recepcion/'):return False
         # Gerencia consulta instalaciones por sede; su registro corresponde al administrador.

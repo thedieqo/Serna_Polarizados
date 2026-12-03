@@ -1,0 +1,2 @@
+self.addEventListener('push',event=>{let d={};try{d=event.data.json()}catch{}event.waitUntil(self.registration.showNotification(d.title||'Agenda Serna',{body:d.body||'Revisa las citas pendientes.',tag:d.tag||'agenda',icon:'/serna-logo.jpg',data:{url:'/?abrir_agenda=1'}}))});
+self.addEventListener('notificationclick',event=>{event.notification.close();event.waitUntil(clients.openWindow('/?abrir_agenda=1'))});

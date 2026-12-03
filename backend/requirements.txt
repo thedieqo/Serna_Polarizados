@@ -12,3 +12,5 @@ psycopg2-binary>=2.9.10
 PyJWT[crypto]>=2.10,<3
 # Miniaturas privadas para evitar descargar fotos originales en el directorio.
 Pillow>=11.0,<13
+
+pywebpush>=2.0,<3

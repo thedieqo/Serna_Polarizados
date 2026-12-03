@@ -10,7 +10,7 @@ import TrabajoPage from './pages/TrabajoPage'
 import InstaladoresPage from './pages/InstaladoresPage'
 import { sedes } from './lib/sedes'
 import InventarioPage from './pages/InventarioPage'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import InstalacionForm from './components/InstalacionForm'
 import VentasPage from './pages/VentasPage'
 import InstalacionesPage from './pages/InstalacionesPage'
@@ -48,6 +48,7 @@ function Workspace() {
   const { loading, authorized, email, signOut, rol, entrar, perfiles } = useAuth()
 
   const permitidas = rol === 'call_center' ? ['agenda'] : rol === 'propietario' ? ['ventas'] : rol === 'instalador' ? ['mi-trabajo'] : rol === 'administrador' ? ['recepciones','agenda','nueva','registro','inventario','personal'] : ['gerencia','agenda','mensajes']
+  useEffect(()=>{if(new URLSearchParams(window.location.search).has('abrir_agenda')&&['call_center','administrador','gerencia'].includes(rol||'')){setActiveTab('agenda');history.replaceState(null,'',window.location.pathname)}},[])
   const tab = permitidas.includes(activeTab) ? activeTab : permitidas[0]
 
   const [cambioError,setCambioError] = useState('')

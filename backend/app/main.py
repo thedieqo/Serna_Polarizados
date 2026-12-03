@@ -73,3 +73,7 @@ app.include_router(recepcion.router,prefix="/api/v1")
 
 from app.api.v1 import agenda
 app.include_router(agenda.router,prefix='/api/v1')
+
+from app.api.v1 import agenda_push
+app.include_router(agenda_push.router,prefix='/api/v1')
+app.include_router(agenda_push.interno)
