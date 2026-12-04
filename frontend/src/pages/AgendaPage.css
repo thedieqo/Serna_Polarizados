@@ -39,3 +39,10 @@
  .agenda-detail-content{padding:16px}.agenda-data{grid-template-columns:1fr;gap:14px}
  .agenda-history li{grid-template-columns:1fr}.agenda-history-author{grid-column:1}
 }
+
+.agenda-quick-actions{grid-column:3;grid-row:1/3;display:grid;gap:8px;width:190px}
+.agenda-quick-actions button,.agenda-quick-actions .agenda-whatsapp{padding:8px 12px;font-size:13px;line-height:1.5}
+.agenda-client .agenda-phone{display:inline-block;margin-top:5px}
+.agenda .agenda-detail{grid-column:2/3}
+.agenda .agenda-detail[open]{grid-column:2/-1}
+@media(max-width:640px){.agenda-quick-actions{grid-column:1/-1;grid-row:auto;display:flex;flex-wrap:wrap;width:auto;margin-top:4px}.agenda .agenda-detail,.agenda .agenda-detail[open]{grid-column:1/-1}}
