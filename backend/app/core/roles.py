@@ -19,6 +19,14 @@ def puede_usar_ruta(rol, metodo, ruta):
         return rol=='gerencia' or (metodo=='GET' and rol=='call_center')
     if ruta == '/api/v1/agenda' or ruta.startswith('/api/v1/agenda/'):
         return rol in ('gerencia','call_center') or (rol=='administrador' and metodo in ('GET','PUT','POST'))
+    if ruta == '/api/v1/pagos' or ruta.startswith('/api/v1/pagos/'):
+        if rol=='gerencia':
+            return not ruta.endswith('/pagar')
+        if rol=='propietario':
+            return (metodo=='GET' and (ruta=='/api/v1/pagos/cortes' or (ruta.startswith('/api/v1/pagos/items/') and ruta.endswith('/comprobante')))) or (metodo=='POST' and ruta.startswith('/api/v1/pagos/items/') and ruta.endswith('/pagar'))
+        return rol=='administrador' and ((metodo=='GET' and ruta in ('/api/v1/pagos/empleados','/api/v1/pagos/asistencias')) or (metodo=='PUT' and ruta=='/api/v1/pagos/asistencias'))
+    if ruta == '/api/v1/finanzas/resumen':
+        return metodo=='GET' and rol in ('gerencia','propietario')
     if rol == 'gerencia':
         if metodo=='POST' and ruta.startswith('/api/v1/recepcion/'):return False
         # Gerencia consulta instalaciones por sede; su registro corresponde al administrador.

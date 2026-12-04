@@ -10,23 +10,28 @@ import TrabajoPage from './pages/TrabajoPage'
 import InstaladoresPage from './pages/InstaladoresPage'
 import { sedes } from './lib/sedes'
 import InventarioPage from './pages/InventarioPage'
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import InstalacionForm from './components/InstalacionForm'
-import VentasPage from './pages/VentasPage'
 import InstalacionesPage from './pages/InstalacionesPage'
 import LoginScreen from './components/LoginScreen'
 import { AuthProvider, useAuth } from './context/AuthContext'
 
-type Tab = 'agenda' | 'recepciones' | 'personal' | 'gerencia' | 'nueva' | 'registro' | 'inventario' | 'ventas' | 'mi-trabajo' | 'instaladores' | 'mensajes'
+const PropietarioPage=lazy(()=>import('./pages/PropietarioPage'))
+const PagosPage=lazy(()=>import('./pages/PagosPage'))
+const AsistenciasPage=lazy(()=>import('./pages/PagosPage').then(m=>({default:m.AsistenciasPage})))
+
+type Tab = 'pagos' | 'asistencias' | 'agenda' | 'recepciones' | 'personal' | 'gerencia' | 'nueva' | 'registro' | 'inventario' | 'ventas' | 'mi-trabajo' | 'instaladores' | 'mensajes'
 
 const navItems: Array<{ id: Tab; label: string }> = [
   {id:'agenda',label:'Agenda'},
+  {id:'asistencias',label:'Asistencia'},
   {id:'recepciones',label:'Recepciones QR'},
   { id: 'gerencia', label: 'Gerencia' },
   { id: 'personal', label: 'Empleados' },
   { id: 'nueva', label: 'Nueva instalación' },
   { id: 'registro', label: 'Registro de instalaciones' },
   { id: 'ventas', label: 'Ventas y liquidación' },
+  {id:'pagos',label:'Pagos'},
   { id: 'inventario', label: 'Inventario' },
   { id: 'mensajes', label: 'Mensajes del equipo' },
   { id: 'instaladores', label: 'Instaladores' },
@@ -47,7 +52,7 @@ function Workspace() {
   const [activeTab, setActiveTab] = useNavigation('tab','gerencia')
   const { loading, authorized, email, signOut, rol, entrar, perfiles } = useAuth()
 
-  const permitidas = rol === 'call_center' ? ['agenda'] : rol === 'propietario' ? ['ventas'] : rol === 'instalador' ? ['mi-trabajo'] : rol === 'administrador' ? ['recepciones','agenda','nueva','registro','inventario','personal'] : ['gerencia','agenda','mensajes']
+  const permitidas = rol === 'call_center' ? ['agenda'] : rol === 'propietario' ? ['ventas','pagos'] : rol === 'instalador' ? ['mi-trabajo'] : rol === 'administrador' ? ['recepciones','agenda','nueva','registro','inventario','personal','asistencias'] : ['gerencia','agenda','pagos','asistencias','mensajes']
   useEffect(()=>{if(new URLSearchParams(window.location.search).has('abrir_agenda')&&['call_center','administrador','gerencia'].includes(rol||'')){setActiveTab('agenda');history.replaceState(null,'',window.location.pathname)}},[])
   const tab = permitidas.includes(activeTab) ? activeTab : permitidas[0]
 
@@ -68,7 +73,7 @@ function Workspace() {
               <img src="/serna-logo.jpg" alt="Logotipo Serna Polarizados" className="h-10 w-10 rounded-lg object-contain shrink-0" />
               <div>
                 <h1 className="text-xl sm:text-2xl font-bold text-slate-900">Serna Polarizados</h1>
-                <p className="text-xs sm:text-sm text-slate-500">{sedes.find(s => s.id === sessionStorage.getItem('serna-sede'))?.nombre} · {rol}</p>
+                <p className="text-xs sm:text-sm text-slate-500">{rol==='propietario'?'Soy Serna · Todas las sedes':`${sedes.find(s => s.id === sessionStorage.getItem('serna-sede'))?.nombre} · ${rol}`}</p>
               </div>
             </div>
             <div className="flex items-center gap-3">
@@ -98,7 +103,7 @@ function Workspace() {
                     : 'border-transparent text-slate-600 hover:text-slate-900 hover:border-slate-300'
                 }`}
               >
-                {item.label}
+                {rol==='propietario'&&item.id==='ventas'?'Resumen del mes':item.label}
               </button>
             ))}
           </div>
@@ -106,22 +111,23 @@ function Workspace() {
       </nav>
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
-        {(rol!=='gerencia'||tab==='agenda')&&perfiles.find(p=>p.rol===rol)?.sedes.length!>1&&<div className="flex flex-wrap items-center justify-end gap-3 mb-6"><label className="text-sm" htmlFor="gerencia-sede">Sede de trabajo</label><select id="gerencia-sede" disabled={cambiando} className="rounded-lg border px-3 py-2 text-sm" value={sessionStorage.getItem('serna-sede')||''} onChange={e=>void abrir(tab,e.target.value)}>{perfiles.find(p=>p.rol===rol)?.sedes.map(s=><option key={s.id} value={s.id}>{s.nombre}</option>)}</select></div>}
+        {(rol!=='propietario'&&(rol!=='gerencia'||tab==='agenda'))&&perfiles.find(p=>p.rol===rol)?.sedes.length!>1&&<div className="flex flex-wrap items-center justify-end gap-3 mb-6"><label className="text-sm" htmlFor="gerencia-sede">Sede de trabajo</label><select id="gerencia-sede" disabled={cambiando} className="rounded-lg border px-3 py-2 text-sm" value={sessionStorage.getItem('serna-sede')||''} onChange={e=>void abrir(tab,e.target.value)}>{perfiles.find(p=>p.rol===rol)?.sedes.map(s=><option key={s.id} value={s.id}>{s.nombre}</option>)}</select></div>}
         {cambioError&&<p role="alert">{cambioError}</p>}
         {rol === 'gerencia' && <div hidden={tab!=='gerencia'}><GerenciaPage seleccionarSede={async s=>{if(sessionStorage.getItem('serna-sede')!==s)await entrar('gerencia',s)}} /></div>}
-        <div key={sessionStorage.getItem('serna-sede')}>
+        <Suspense fallback={<p role="status" className="text-sm text-slate-500">Cargando…</p>}><div key={sessionStorage.getItem('serna-sede')}>
         {tab === 'agenda' && <AgendaPage />}
+        {tab === 'pagos' && <PagosPage />}
+        {tab === 'asistencias' && <AsistenciasPage />}
         {tab === 'personal' && <PersonalPage sedeInicial={sessionStorage.getItem('serna-sede')||''} />}
         {tab === 'recepciones' && <RecepcionesPage onContinuar={r=>{setRecepcionEnCurso({sede:sessionStorage.getItem('serna-sede')||'',datos:r});setActiveTab('nueva')}} />}
         {(tab === 'nueva'||recepcionActual)&&<div hidden={tab!=='nueva'}>{recepcionActual?<ConfirmarRecepcion key={recepcionActual.id} recepcion={recepcionActual} onCancel={()=>{setRecepcionEnCurso(null);setActiveTab('recepciones')}}/>:<InstalacionForm/>}</div>}
-        {tab === 'ventas' && <VentasPage />}
+        {tab === 'ventas' && <PropietarioPage />}
         {tab === 'registro' && <InstalacionesPage />}
         {tab === 'inventario' && <InventarioPage />}
         {tab === 'mi-trabajo' && <TrabajoPage />}
         {tab === 'mensajes' && <MensajesPage />}
         {tab === 'instaladores' && <InstaladoresPage />}
-        </div>
-        {rol === 'propietario' && <p className="mt-5 text-sm text-slate-500">Reportes disponibles: ventas, descuentos y remuneraciones. Los gastos operativos y la utilidad neta aún no están registrados en el sistema.</p>}
+        </div></Suspense>
       </main>
     </div>
   )

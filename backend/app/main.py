@@ -77,3 +77,9 @@ app.include_router(agenda.router,prefix='/api/v1')
 from app.api.v1 import agenda_push
 app.include_router(agenda_push.router,prefix='/api/v1')
 app.include_router(agenda_push.interno)
+
+from app.api.v1 import finanzas
+app.include_router(finanzas.router, prefix="/api/v1", dependencies=protegido)
+
+from app.api.v1 import pagos
+app.include_router(pagos.router, prefix="/api/v1", dependencies=protegido)
