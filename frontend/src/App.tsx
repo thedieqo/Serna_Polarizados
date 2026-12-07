@@ -1,3 +1,4 @@
+import './pages/propietario.css'
 import AgendaPage from './pages/AgendaPage'
 import ConfirmarRecepcion from './components/ConfirmarRecepcion'
 import RecepcionesPage, {type RecepcionCliente} from './pages/RecepcionesPage'
@@ -68,23 +69,23 @@ function Workspace() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50">
+    <div className={`min-h-screen bg-slate-50${rol==='propietario'?' owner-workspace':''}`}>
       <header className="bg-white border-b border-slate-200 shadow-sm">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center py-4 sm:py-6 gap-2">
+          <div className="owner-header-row flex flex-col sm:flex-row sm:justify-between sm:items-center py-4 sm:py-6 gap-2">
             <div className="flex items-center gap-3">
               <img src="/serna-logo.jpg" alt="Logotipo Serna Polarizados" className="h-10 w-10 rounded-lg object-contain shrink-0" />
               <div>
                 <h1 className="text-xl sm:text-2xl font-bold text-slate-900">Serna Polarizados</h1>
-                <p className="text-xs sm:text-sm text-slate-500">{rol==='mantenimiento'?'Mantenimiento · Espacio privado':rol==='propietario'?'Soy Serna · Todas las sedes':`${sedes.find(s => s.id === sessionStorage.getItem('serna-sede'))?.nombre} · ${rol}`}</p>
+                {rol!=='propietario'&&<p className="text-xs sm:text-sm text-slate-500">{rol==='mantenimiento'?'Mantenimiento · Espacio privado':rol==='propietario'?'Soy Serna · Todas las sedes':`${sedes.find(s => s.id === sessionStorage.getItem('serna-sede'))?.nombre} · ${rol}`}</p>}
               </div>
             </div>
             <div className="flex items-center gap-3">
-              <span className="text-xs text-slate-600">{email}</span>{!['gerencia','mantenimiento'].includes(rol||'')&&<button className="text-xs text-blue-700" onClick={abrirSoporte}>Contacta a Gerencia</button>}
+              {rol!=='propietario'&&<span className="text-xs text-slate-600">{email}</span>}{!['gerencia','mantenimiento','propietario'].includes(rol||'')&&<button className="text-xs text-blue-700" onClick={abrirSoporte}>Contacta a Gerencia</button>}
               <button
                 type="button"
                 onClick={() => void signOut()}
-                className="rounded-md border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                className="owner-signout rounded-md border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
               >
                 Cerrar sesión
               </button>
@@ -99,6 +100,7 @@ function Workspace() {
             {navItems.filter(item => permitidas.includes(item.id)).map((item) => (
               <button
                 key={item.id}
+                aria-current={tab===item.id?'page':undefined}
                 onClick={() => setActiveTab(item.id)}
                 className={`px-4 py-3 text-sm font-medium whitespace-nowrap transition-all duration-200 border-b-2 ${
                   tab === item.id
@@ -106,7 +108,7 @@ function Workspace() {
                     : 'border-transparent text-slate-600 hover:text-slate-900 hover:border-slate-300'
                 }`}
               >
-                {rol==='propietario'&&item.id==='ventas'?'Resumen del mes':item.label}
+                {rol==='propietario'&&item.id==='ventas'?'Resumen':item.label}
               </button>
             ))}
           </div>
