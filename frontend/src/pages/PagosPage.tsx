@@ -3,6 +3,7 @@ import api from '../services/api'
 import {useAuth} from '../context/AuthContext'
 import {sedes} from '../lib/sedes'
 import {cop} from '../components/CobroResumen'
+import './pagos.css'
 
 type Empleado={id:string;nombre:string;perfil:string}
 type Cuenta={banco:string;tipo:string;numero:string;titular:string;documento:string}
@@ -59,6 +60,16 @@ function RegistrarPago({pago,onDone}:{pago:Pago;onDone:()=>void}){
  return <form onSubmit={e=>void enviar(e)} className="space-y-4 mt-5 border-t border-slate-200 pt-5"><p className="text-sm text-slate-500">Después de transferir {cop(pago.total_cop)} desde tu banco, registra el comprobante aquí.</p><div className="grid sm:grid-cols-2 gap-4"><label className="text-sm">Fecha del pago<input type="date" name="fecha" required max={hoy()} defaultValue={hoy()} className={campo}/></label><label className="text-sm">Referencia bancaria<input name="referencia" required minLength={3} maxLength={150} className={campo}/></label><label className="text-sm sm:col-span-2">Comprobante · PDF, JPG o PNG, hasta 8 MB<input name="comprobante" type="file" accept="application/pdf,image/jpeg,image/png" required className={campo}/></label></div>{error&&<p role="alert" className="text-red-800">{error}</p>}<button disabled={busy} className="bg-blue-700 rounded-lg px-4 py-2 text-sm disabled:opacity-50">{busy?'Guardando…':'Confirmar pago realizado'}</button></form>
 }
 
+function TarjetaPago({pago:p,corte:c,onDone,descargar}:{pago:Pago;corte:Corte;onDone:()=>void;descargar:(id:string)=>void}){
+ const pagado=p.estado==='pagado'
+ return <article className="payment-card">
+  <header><div><h3>{p.detalle.nombre}</h3><p>{sedes.find(s=>s.id===c.sede)?.nombre||c.sede}</p></div><div className="payment-amount"><strong>{cop(p.total_cop)}</strong>{pagado&&<span>Pagado</span>}</div></header>
+  <div className="payment-bank"><span>{p.detalle.cuenta.banco}</span><span>{p.detalle.cuenta.tipo==='ahorros'?'Ahorros':p.detalle.cuenta.tipo==='corriente'?'Corriente':p.detalle.cuenta.tipo}</span><strong>{p.detalle.cuenta.numero}</strong></div>
+  <details className="payment-details"><summary>Ver datos y desglose</summary><dl><div><dt>Titular</dt><dd>{p.detalle.cuenta.titular}</dd></div><div><dt>Cédula</dt><dd>{p.detalle.cuenta.documento}</dd></div><div><dt>Cargo</dt><dd>{nombreRol(p.detalle.rol)}</dd></div><div><dt>Periodo</dt><dd>{c.desde} — {c.hasta}</dd></div></dl><ul>{p.detalle.lineas.map((l,i)=><li key={i}><span>{l.fecha} · {l.concepto}</span><strong>{cop(l.total_cop)}</strong></li>)}</ul></details>
+  {pagado?<footer><span>{p.fecha_pago} · {p.referencia}</span><button onClick={()=>descargar(p.id)}>Ver comprobante</button></footer>:<details className="payment-register"><summary>Registrar pago</summary><RegistrarPago pago={p} onDone={onDone}/></details>}
+ </article>
+}
+
 export default function PagosPage(){
  const {rol}=useAuth(),gerente=rol==='gerencia'
  const [cortes,setCortes]=useState<Corte[]|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[revision,setRevision]=useState(0),[offset,setOffset]=useState(0),[hayMas,setHayMas]=useState(false)
@@ -70,6 +81,19 @@ export default function PagosPage(){
  async function descargar(id:string){try{const r=await api.get(`/pagos/items/${id}/comprobante`,{responseType:'blob'});const url=URL.createObjectURL(r.data);const a=document.createElement('a');a.href=url;a.download='comprobante.'+(r.data.type==='application/pdf'?'pdf':r.data.type==='image/png'?'png':'jpg');a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}catch(e){setError(errorTexto(e))}}
  useEffect(()=>{const timer=window.setInterval(()=>{if(document.visibilityState==='visible'&&!busy&&!preparar&&!aprobando)void api.get('/pagos/cortes',{params:{offset}}).then(r=>{setCortes(r.data.cortes);setHayMas(r.data.hay_mas)}).catch(()=>{})},30000);return()=>window.clearInterval(timer)},[offset,busy,preparar,aprobando])
  const pendientes=(cortes||[]).flatMap(c=>c.estado==='aprobado'?c.pagos.filter(p=>p.estado==='pendiente'):[])
+ const items=(cortes||[]).filter(c=>c.estado==='aprobado').flatMap(c=>c.pagos.map(p=>({c,p})))
+ const porPagar=items.filter(({p})=>p.estado==='pendiente'),pagados=items.filter(({p})=>p.estado==='pagado')
+ if(!gerente)return <section className="owner-payments">
+  <header className="payments-heading"><h2>Pagos al equipo</h2><span>Aprobados por Gerencia</span></header>
+  {error&&<p role="alert">{error}</p>}
+  {!cortes&&!error&&<p role="status" className="payments-empty">Cargando pagos…</p>}
+  {cortes&&<><section aria-label="Pagos pendientes"><header className="payments-section-heading"><h3>Por pagar</h3>{porPagar.length>0&&<strong>{cop(porPagar.reduce((n,{p})=>n+p.total_cop,0))}</strong>}</header>
+   {porPagar.length?porPagar.map(({c,p})=><TarjetaPago key={p.id} pago={p} corte={c} onDone={()=>setRevision(n=>n+1)} descargar={id=>void descargar(id)}/>):<p className="payments-empty">No hay pagos pendientes{offset||hayMas?' en esta página':''}.</p>}
+  </section><section aria-label="Pagos realizados" className="payments-completed"><header className="payments-section-heading"><h3>Pagados</h3><span>{pagados.length}</span></header>
+   {pagados.length?pagados.map(({c,p})=><TarjetaPago key={p.id} pago={p} corte={c} onDone={()=>setRevision(n=>n+1)} descargar={id=>void descargar(id)}/>):<p className="payments-empty">Los pagos confirmados aparecerán aquí.</p>}
+  </section></>}
+  <footer className="payments-navigation">{(offset>0||hayMas)&&<button disabled={!offset} onClick={()=>setOffset(n=>Math.max(0,n-30))}>Anterior</button>}<button onClick={()=>setRevision(n=>n+1)}>Actualizar pagos</button>{(offset>0||hayMas)&&<button disabled={!hayMas} onClick={()=>setOffset(n=>n+30)}>Siguiente</button>}</footer>
+ </section>
  return <div className="max-w-5xl mx-auto space-y-7"><div className="flex flex-wrap justify-between items-center gap-4"><div><h2 className="text-2xl font-semibold">Pagos al equipo</h2><p className="text-sm text-slate-500 mt-2">{gerente?'Revisa cada corte y autoriza los pagos al dueño.':'Cortes revisados y aprobados por Gerencia.'}</p></div>{gerente&&<button className={boton} onClick={()=>setPreparar(!preparar)}>{preparar?'Cerrar preparación':'Preparar pagos'}</button>}</div>
   {error&&<p role="alert" className="text-red-800">{error} <button className="underline" onClick={()=>setRevision(n=>n+1)}>Actualizar</button></p>}
   {gerente&&preparar&&<section className="border rounded-xl p-5 space-y-5"><label className="text-sm">Sede<select className={campo} value={sede} onChange={e=>setSede(e.target.value)}>{sedes.map(s=><option value={s.id} key={s.id}>{s.nombre}</option>)}</select></label>

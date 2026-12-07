@@ -12,5 +12,12 @@ w.document.querySelectorAll('.owner-branch-button')[2].click();await wait();asse
 assert(!text().includes('Instaladores · desde'));assert(!text().includes('Instalaciones del mes'));assert.equal(requests.length,1);
 const selector=w.document.querySelector('select');selector.value='el-carmen';selector.dispatchEvent(new w.Event('change',{bubbles:true}));await wait();assert(text().includes('80.000'));assert(!text().includes('280.000'));assert.equal(requests.length,1,'Filtrar sede reutiliza el resumen');
 const anterior=w.document.querySelector('[aria-label="Mes anterior"]');const mes=w.document.querySelector('input[type=month]').value;anterior.click();await wait();assert.notEqual(w.document.querySelector('input[type=month]').value,mes);assert.equal(requests.length,2);w.pagos();await wait();assert(text().includes('83.333'));assert(text().includes('0012345678'));assert(!text().includes('Dar visto bueno'));assert(!text().includes('Preparar pagos'));assert(text().includes('Confirmar pago realizado'));assert(w.document.querySelector('input[type=file]').required);
+assert(w.document.querySelector('[aria-label="Pagos pendientes"] .payment-card').textContent.includes('Empleado QA'));
+assert.equal(w.document.querySelectorAll('[aria-label="Pagos realizados"] .payment-card').length,0);
+const originalGet=w.api.get;w.api.get=async(...args)=>{const r=await originalGet(...args);if(args[0]==='/pagos/cortes'){const p=r.data.cortes[0].pagos[0];p.estado='pagado';p.fecha_pago='2026-01-15';p.referencia='QA-123'}return r};
+[...w.document.querySelectorAll('button')].find(b=>b.textContent==='Actualizar pagos').click();await wait();
+assert.equal(w.document.querySelectorAll('[aria-label="Pagos pendientes"] .payment-card').length,0);
+assert(w.document.querySelector('[aria-label="Pagos realizados"] .payment-card').textContent.includes('Empleado QA'));
+assert(text().includes('Ver comprobante'));assert(!w.document.querySelector('input[type=file]'));
 console.log('Dueño: resumen por sede, pagos desglosados, datos bancarios y separación de aprobación verificados.');w.close();
 })().catch(e=>{console.error(e);process.exit(1)});
