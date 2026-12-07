@@ -6,7 +6,7 @@ from app.db.registro_tables import trabajadores,trabajador_auditoria
 from app.services.personal import sincronizar_instalador
 
 class AsignacionTests(TestCase):
- def test_traslado_preserva_ids_revoca_anterior_y_no_concede_cuenta_nueva(self):
+ def test_activacion_crea_acceso_traslado_preserva_ids_y_desactivacion_revoca(self):
   engine=create_engine('sqlite://')
   with engine.connect() as c:
    c.execute(text("ATTACH DATABASE ':memory:' AS origen"));c.execute(text("ATTACH DATABASE ':memory:' AS destino"))
@@ -16,8 +16,15 @@ class AsignacionTests(TestCase):
    c.commit()
    with Session(c) as db,patch('app.services.personal.SEDES',{'a':{'schema':'origen'},'b':{'schema':'destino'}}):
     p={'nombre':'Trabajador QA','email':'qa@example.test','perfil':'instalador'}
-    sincronizar_instalador(db,p,'b',True,'gerencia@example.test')
+    sincronizar_instalador(db,p,'b',False,'gerencia@example.test')
     self.assertEqual(list(db.execute(select(tablas['destino']))),[])
+    sincronizar_instalador(db,p|{'perfil':'administrador'},'b',True,'gerencia@example.test')
+    self.assertEqual(list(db.execute(select(tablas['destino']))),[])
+    sincronizar_instalador(db,p,'b',True,'gerencia@example.test')
+    self.assertTrue(db.execute(select(tablas['destino'].c.activo)).scalar_one())
+    ident=db.execute(select(tablas['destino'].c.id)).scalar_one()
+    sincronizar_instalador(db,p,'b',True,'gerencia@example.test')
+    self.assertEqual(db.execute(select(tablas['destino'].c.id)).scalar_one(),ident)
     db.execute(insert(tablas['origen']).values(id='original',nombre=p['nombre'],email=p['email'],activo=True,aprobado_por='gerencia'))
     sincronizar_instalador(db,p,'b',True,'gerencia@example.test')
     viejo=db.execute(select(tablas['origen'])).mappings().one();nuevo=db.execute(select(tablas['destino'])).mappings().one()

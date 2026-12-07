@@ -95,6 +95,7 @@ def obtener(db,ident,revision):
 
 @router.put('/empleados/{ident}',dependencies=[Depends(require_write_access)])
 def editar(ident:UUID,payload:Edicion,identity=Depends(require_gerencia),db=Depends(get_soporte_db)):
+ """Actualiza la ficha y sincroniza el acceso del instalador activo con su correo autorizado por Gerencia."""
  antes=obtener(db,ident,payload.revision)
  from app.api.v1.personal import ficha
  f=ficha(db,ident)
@@ -109,6 +110,9 @@ def editar(ident:UUID,payload:Edicion,identity=Depends(require_gerencia),db=Depe
  datos=payload.model_dump(exclude={'revision','motivo'});despues=antes|datos|{'revision':antes['revision']+1}
  try:
   db.execute(update(equipo).where(equipo.c.id==str(ident)).values(**datos,revision=despues['revision'],updated_at=datetime.now(timezone.utc)))
+  if despues['perfil'] in ('instalador','instalador_ppf'):
+   from app.services.personal import sincronizar_instalador
+   sincronizar_instalador(db,despues,despues['sede'],despues['activo'] and f['estado']=='activo',identity.email)
   auditar(db,str(ident),identity.email,'modificado',payload.motivo,antes,despues);db.commit()
  except IntegrityError as exc:
   db.rollback();raise HTTPException(409,detail='Este correo ya está registrado.') from exc

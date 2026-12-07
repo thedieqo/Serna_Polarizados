@@ -159,9 +159,12 @@ class PersonalTests(GerenciaTests):
  def test_gerencia_cambia_correo_instalador_activo_con_historial(self):
   self.payload['perfil']='instalador';p=self.activar(self.perfil())
   data=self.payload|{'nombre':p['nombre'],'email':'nuevo@example.test','revision':p['revision'],'motivo':'Corregir correo del empleado'}
-  with patch('app.services.personal.cambiar_correo_instalador') as sync:
+  with patch('app.services.personal.cambiar_correo_instalador') as sync, patch('app.services.personal.sincronizar_instalador') as acceso:
    r=self.c.put(self.base+'/empleados/'+p['id'],headers=self.h,json=data)
    self.assertEqual(r.status_code,200,r.text);sync.assert_called_once()
+   acceso.assert_called_once()
+   self.assertEqual(acceso.call_args.args[1]['email'],'nuevo@example.test')
+   self.assertTrue(acceso.call_args.args[3])
   self.assertTrue(r.json()['activo']);self.assertEqual(r.json()['email'],'nuevo@example.test')
   with Session(self.bind) as db:
    evento=db.execute(select(actividad).where(actividad.c.accion=='modificado')).mappings().one()
