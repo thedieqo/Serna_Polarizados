@@ -1,3 +1,4 @@
+import './instalacionForm.css'
 import type {RecepcionCliente} from '../pages/RecepcionesPage'
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
@@ -59,6 +60,7 @@ export default function InstalacionForm({ onCancel, recepcion }: { onCancel?: ()
     descripcion: '',
   })
   const [pagos, setPagos] = useState(recepcion?recepcion.datos.medios.map(medio=>({medio,monto:''})):[{ medio: 'efectivo', monto: '' }])
+  const [valorConfirmado,setValorConfirmado]=useState(false)
   const [totalAcordado,setTotalAcordado]=useState(String(recepcion?.datos.total_cop||''))
   const [tipoDescuento, setTipoDescuento] = useState<'ninguno' | 'referido' | 'agenda' | 'especial'>('ninguno')
   const [placaReferido, setPlacaReferido] = useState('')
@@ -248,11 +250,11 @@ export default function InstalacionForm({ onCancel, recepcion }: { onCancel?: ()
   const razonesGuardado = motivoBloqueoGuardado(preview, loadingPreview, guardando, Boolean(resultado))
 
   return (
-    <div className="bg-white shadow rounded-lg p-6">
+    <div className={`installation-form bg-white shadow rounded-lg p-6${recepcion?' installation-form-qr':''}`}>
       <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
         <div>
           <h3 className="text-lg font-medium text-gray-900">Nueva instalación</h3>
-          <p className="text-sm text-gray-500 mt-1">Completa los datos para iniciar el trabajo.</p>
+
         </div>
         {onCancel && (
           <button
@@ -278,9 +280,14 @@ export default function InstalacionForm({ onCancel, recepcion }: { onCancel?: ()
       )}
 
       <form onSubmit={handleSubmit} onChange={limpiarResumen} className="mt-6 space-y-6">
-        {recepcion&&<section className="p-5 border rounded-lg space-y-3"><h3 className="font-semibold">Datos recibidos del cliente</h3><p>Nombre, documento, teléfono, correo y vehículo se conservan como los envió el cliente.</p><p>{recepcion.datos.tipo_documento} · {recepcion.datos.productos.join(', ')}</p><p>Los productos adicionales como PPF se conservan en la venta; su ejecución, consumo y honorarios se registrarán por separado cuando estén configurados.</p><p>Total informado: {formatearCOP(recepcion.datos.total_cop)}. Confirma el valor final y distribúyelo en los medios de pago.</p><label>Valor final confirmado (COP)<input required inputMode="numeric" disabled={loadingPreview||guardando||Boolean(resultado)} value={totalAcordado} onChange={e=>{setTotalAcordado(e.target.value.replace(/\D/g,''));limpiarResumen()}} className="block border rounded p-2"/></label><p>La fecha y hora de instalación se registra en hora de Colombia. El valor confirmado ya incluye cualquier descuento.</p></section>}
+        {recepcion&&<section className="intake-client"><div className="intake-client-heading"><h3>{recepcion.datos.nombre}</h3><strong>{recepcion.datos.placa}</strong></div><dl>{[
+          ['Vehículo',recepcion.datos.vehiculo],['Documento',recepcion.datos.tipo_documento+' · '+recepcion.datos.documento],
+          ['Celular',recepcion.datos.telefono||'No informado'],['Correo',recepcion.datos.email],
+          ['Productos',recepcion.datos.productos.join(', ')],['Valor informado',formatearCOP(recepcion.datos.total_cop)]
+        ].map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl></section>}
 
         <fieldset disabled={loadingPreview || guardando} className="space-y-6">
+        {!recepcion&&<>
         <section>
           <h4 className="text-sm font-semibold text-gray-900 mb-3">Propietario</h4>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -360,9 +367,57 @@ export default function InstalacionForm({ onCancel, recepcion }: { onCancel?: ()
           </div>
         </section>
 
+        </>}
+        <section className="border-t border-gray-200 pt-6 space-y-4">
+          <h4 className="text-sm font-semibold text-gray-900">Valor y pagos</h4>
+          {recepcion&&<div className="intake-value"><label>Valor final (COP)<input aria-label="Valor final" type="number" min="1" max="1000000000" step="1" required value={totalAcordado} onChange={e=>{setTotalAcordado(e.target.value);setValorConfirmado(false);limpiarResumen()}}/></label><label className="intake-confirm"><input type="checkbox" required checked={valorConfirmado} onChange={e=>setValorConfirmado(e.target.checked)}/>Confirmo el valor de {formatearCOP(Number(totalAcordado))}</label></div>}
+
+          {!recepcion&&<label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={tipoDescuento !== 'ninguno'} onChange={e => setTipoDescuento(e.target.checked ? 'referido' : 'ninguno')} />Aplicar descuento</label>}
+          {tipoDescuento !== 'ninguno' && <div className="space-y-3">
+            <label className="block text-sm">Tipo de descuento<select disabled={Boolean(recepcion)} value={tipoDescuento} onChange={e => setTipoDescuento(e.target.value as typeof tipoDescuento)} className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2"><option value="referido">Referido · 5 %</option><option value="agenda">Agenda · 10 %</option><option value="especial">Fecha especial · 15 %</option></select></label>
+            <p className="text-xs text-gray-500">Se aplica un solo descuento sobre el subtotal.</p>
+            {tipoDescuento === 'referido' && <div>
+              <label className="text-sm">Placa de quien refiere<input required maxLength={20} value={placaReferido} onChange={e => setPlacaReferido(e.target.value.toUpperCase())} className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2" /></label>
+              <p role="status" className="text-sm mt-2">{consultandoReferido ? 'Verificando placa…' : referido ? `${referido.nombre ? referido.nombre + ' · ' : ''}${referido.motivo}` : 'Ingresa una placa con una instalación previa de polarizado.'}</p>
+              <p className="text-xs text-gray-500 mt-1">Un referido por cliente. Se consume al guardar la instalación, no al consultar.</p>
+            </div>}
+            {tipoDescuento === 'especial' && <label className="block text-sm">Ocasión de la promoción<input required maxLength={250} value={motivoDescuento} onChange={e => setMotivoDescuento(e.target.value)} placeholder="Ejemplo: Navidad" className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2" /></label>}
+          </div>}
+          <div className="rounded-lg border border-gray-300 p-4 grid grid-cols-1 sm:grid-cols-3 gap-3" aria-live="polite">
+            {!recepcion&&<div><p className="text-sm">Total de la instalación</p><strong>{formatearCOP(cobroActual.completo ? cobroActual.subtotal : null)}</strong></div>}
+            {!recepcion&&<div><p className="text-sm">Descuento</p><strong>{formatearCOP(cobroActual.completo ? cobroActual.descuento : null)}</strong></div>}
+            <div><p className="text-sm">Total a pagar</p><strong>{formatearCOP(cobroActual.completo ? cobroActual.total : null)}</strong></div>
+            <div><p className="text-sm">Pagos registrados</p><strong>{formatearCOP(cobroActual.pagado)}</strong></div>
+            <div><p className="text-sm">{cobroActual.saldo < 0 ? 'Exceso en pagos' : 'Falta por pagar'}</p><strong>{formatearCOP(cobroActual.completo ? Math.abs(cobroActual.saldo) : null)}</strong></div>
+          </div>
+          {tipoDescuento === 'referido' && !referido?.disponible && <p className="text-xs text-gray-500">El total con 5 % está sujeto a validar el referido al guardar.</p>}
+          {pagos.map((p, i) => <div key={i} className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <label className="text-sm">Medio de pago<select value={p.medio} onChange={e => setPagos(prev => prev.map((v, n) => n === i ? { ...v, medio: e.target.value } : v))} className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2">{Object.entries(mediosPago).map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select></label>
+            <label className="text-sm">Monto en COP<input type="number" min="0" max="1000000000" step="1" value={p.monto} onChange={e => setPagos(prev => prev.map((v, n) => n === i ? { ...v, monto: e.target.value } : v))} className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2" /></label>
+            <button type="button" disabled={pagos.length === 1} onClick={() => { setPagos(prev => prev.filter((_, n) => n !== i)); limpiarResumen() }} className="text-sm text-red-800 disabled:opacity-50">Quitar pago</button>
+          </div>)}
+          <button type="button" disabled={pagos.length >= 20} onClick={() => { setPagos(prev => [...prev, { medio: 'transferencia', monto: '' }]); limpiarResumen() }} className="text-sm text-blue-700">+ Agregar medio de pago</button>
+            <div>
+              <label className="block text-sm font-medium text-gray-700">Tipo de factura</label>
+              <select
+                required
+                disabled={campoDeshabilitado}
+                value={tipoFactura}
+                onChange={(e) => setTipoFactura(e.target.value)}
+                className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 sm:text-sm px-3 py-2 border disabled:bg-gray-100"
+              >
+                <option value="">Seleccionar tipo</option>
+                {catalogos?.tipos_factura.map((tipo) => (
+                  <option key={tipo.id} value={tipo.id}>{tipo.label}</option>
+                ))}
+              </select>
+            </div>
+          <p className="text-xs text-gray-500">La factura electrónica se emite en Siigo.</p>
+        </section>
+
         <section className="border-t border-gray-200 pt-6">
           <div className="flex items-center justify-between gap-3 mb-3">
-            <h4 className="text-sm font-semibold text-gray-900">Vidrios, tecnologías y asignación prevista</h4><p className="text-sm mt-2">La asignación es orientativa. El trabajo y la remuneración se registran a nombre del instalador aprobado que confirme cada vidrio.</p>
+            <h4 className="text-sm font-semibold text-gray-900">Partes e instaladores</h4>
             <button
               type="button"
               onClick={agregarDetalle}
@@ -372,11 +427,6 @@ export default function InstalacionForm({ onCancel, recepcion }: { onCancel?: ()
               + Agregar vidrio
             </button>
           </div>
-          <p className="text-xs text-gray-500 mb-3">
-            Cada vidrio admite una tecnología; una instalación puede combinar tecnologías distintas.
-            El techo solar doble requiere panel delantero y trasero.
-          </p>
-
           <div className="space-y-3">
             {detalles.map((detalle, indice) => {
               const paneles = panelesPara(detalle.vidrio_id)
@@ -451,7 +501,7 @@ export default function InstalacionForm({ onCancel, recepcion }: { onCancel?: ()
                       onChange={(e) => updateDetalle(indice, { instalador_id: e.target.value })}
                       className="flex-1 rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 sm:text-sm px-3 py-2 border disabled:bg-gray-100"
                     >
-                      <option value="">Instalador previsto</option>
+                      <option value="">Instalador</option>
                       {catalogos?.instaladores.map((instalador) => (
                         <option key={instalador.id} value={instalador.id}>{instalador.label}</option>
                       ))}
@@ -475,7 +525,7 @@ export default function InstalacionForm({ onCancel, recepcion }: { onCancel?: ()
         </section>
 
         <section className="border-t border-gray-200 pt-6">
-          <h4 className="text-sm font-semibold text-gray-900 mb-3">Datos adicionales</h4>
+          <h4 className="text-sm font-semibold text-gray-900 mb-3">Fecha y observaciones</h4>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
               <label className="block text-sm font-medium text-gray-700">Fecha</label>
@@ -519,53 +569,6 @@ export default function InstalacionForm({ onCancel, recepcion }: { onCancel?: ()
           </div>
         </section>
 
-        <section className="border-t border-gray-200 pt-6 space-y-4">
-          <h4 className="text-sm font-semibold text-gray-900">Pago y facturación</h4>
-          <p className="text-sm text-gray-500">Combina medios de pago. La suma debe cubrir el valor final para guardar. Los importes se registran en pesos colombianos.</p>
-          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={tipoDescuento !== 'ninguno'} onChange={e => setTipoDescuento(e.target.checked ? 'referido' : 'ninguno')} />Aplicar descuento</label>
-          {tipoDescuento !== 'ninguno' && <div className="space-y-3">
-            <label className="block text-sm">Tipo de descuento<select disabled={Boolean(recepcion)} value={tipoDescuento} onChange={e => setTipoDescuento(e.target.value as typeof tipoDescuento)} className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2"><option value="referido">Referido · 5 %</option><option value="agenda">Agenda · 10 %</option><option value="especial">Fecha especial · 15 %</option></select></label>
-            <p className="text-xs text-gray-500">Se aplica un solo descuento sobre el subtotal.</p>
-            {tipoDescuento === 'referido' && <div>
-              <label className="text-sm">Placa de quien refiere<input required maxLength={20} value={placaReferido} onChange={e => setPlacaReferido(e.target.value.toUpperCase())} className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2" /></label>
-              <p role="status" className="text-sm mt-2">{consultandoReferido ? 'Verificando placa…' : referido ? `${referido.nombre ? referido.nombre + ' · ' : ''}${referido.motivo}` : 'Ingresa una placa con una instalación previa de polarizado.'}</p>
-              <p className="text-xs text-gray-500 mt-1">Un referido por cliente. Se consume al guardar la instalación, no al consultar.</p>
-            </div>}
-            {tipoDescuento === 'especial' && <label className="block text-sm">Ocasión de la promoción<input required maxLength={250} value={motivoDescuento} onChange={e => setMotivoDescuento(e.target.value)} placeholder="Ejemplo: Navidad" className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2" /></label>}
-          </div>}
-          <div className="rounded-lg border border-gray-300 p-4 grid grid-cols-1 sm:grid-cols-3 gap-3" aria-live="polite">
-            <div><p className="text-sm">Total de la instalación</p><strong>{formatearCOP(cobroActual.completo ? cobroActual.subtotal : null)}</strong></div>
-            <div><p className="text-sm">Descuento</p><strong>{formatearCOP(cobroActual.completo ? cobroActual.descuento : null)}</strong></div>
-            <div><p className="text-sm">Total a pagar</p><strong>{formatearCOP(cobroActual.completo ? cobroActual.total : null)}</strong></div>
-            <div><p className="text-sm">Pagos registrados</p><strong>{formatearCOP(cobroActual.pagado)}</strong></div>
-            <div><p className="text-sm">{cobroActual.saldo < 0 ? 'Exceso en pagos' : 'Falta por pagar'}</p><strong>{formatearCOP(cobroActual.completo ? Math.abs(cobroActual.saldo) : null)}</strong></div>
-          </div>
-          {tipoDescuento === 'referido' && !referido?.disponible && <p className="text-xs text-gray-500">El total con 5 % está sujeto a validar el referido al guardar.</p>}
-          {pagos.map((p, i) => <div key={i} className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <label className="text-sm">Medio de pago<select value={p.medio} onChange={e => setPagos(prev => prev.map((v, n) => n === i ? { ...v, medio: e.target.value } : v))} className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2">{Object.entries(mediosPago).map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select></label>
-            <label className="text-sm">Monto en COP<input type="number" min="0" max="1000000000" step="1" value={p.monto} onChange={e => setPagos(prev => prev.map((v, n) => n === i ? { ...v, monto: e.target.value } : v))} className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2" /></label>
-            <button type="button" disabled={pagos.length === 1} onClick={() => { setPagos(prev => prev.filter((_, n) => n !== i)); limpiarResumen() }} className="text-sm text-red-800 disabled:opacity-50">Quitar pago</button>
-            <p className="text-sm sm:col-span-3">Después de este pago: {formatearCOP(cobroActual.completo ? Math.max(0, cobroActual.total - pagos.slice(0, i + 1).reduce((sum, pago) => sum + Number(pago.monto || 0), 0)) : null)} por cubrir.</p>
-          </div>)}
-          <button type="button" disabled={pagos.length >= 20} onClick={() => { setPagos(prev => [...prev, { medio: 'transferencia', monto: '' }]); limpiarResumen() }} className="text-sm text-blue-700">+ Agregar medio de pago</button>
-            <div>
-              <label className="block text-sm font-medium text-gray-700">Tipo de factura</label>
-              <select
-                required
-                disabled={campoDeshabilitado}
-                value={tipoFactura}
-                onChange={(e) => setTipoFactura(e.target.value)}
-                className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 sm:text-sm px-3 py-2 border disabled:bg-gray-100"
-              >
-                <option value="">Seleccionar tipo</option>
-                {catalogos?.tipos_factura.map((tipo) => (
-                  <option key={tipo.id} value={tipo.id}>{tipo.label}</option>
-                ))}
-              </select>
-            </div>
-          <p className="text-xs text-gray-500">Se registra el tipo de factura solicitado. La emisión electrónica se realiza por fuera de esta aplicación.</p>
-          <p className="text-sm text-slate-600">Garantía de las tecnologías instaladas: 15 años desde la fecha de instalación.</p>
-        </section>
 
         <div className="flex flex-col sm:flex-row gap-3 border-t border-gray-200 pt-6">
           <button
@@ -594,8 +597,8 @@ export default function InstalacionForm({ onCancel, recepcion }: { onCancel?: ()
       </form>
 
       {preview && (
-        <div className="mt-6 border-t border-gray-200 pt-6">
-          <h4 className="text-base font-semibold text-gray-900">Resumen de la instalación</h4>
+        <details className="mt-6 border-t border-gray-200 pt-6">
+          <summary>Ver resumen de la instalación</summary>
           <p className="text-sm text-gray-600 mt-1">Vista previa generada; no se guardó información.</p>
 
           <dl className="mt-4 grid grid-cols-1 md:grid-cols-2 gap-3 text-sm">
@@ -668,7 +671,6 @@ export default function InstalacionForm({ onCancel, recepcion }: { onCancel?: ()
                 : `${preview.desglose.etiqueta_total}: ${formatearCOP(preview.desglose.total_cop)}`}
             </p>
             <p className="mt-1 text-xs text-gray-500">
-              Tarifas en COP, calculadas por el backend. Los casos pendientes no generan un total definitivo.
             </p>
           </div>
 
@@ -680,7 +682,7 @@ export default function InstalacionForm({ onCancel, recepcion }: { onCancel?: ()
               {razonesGuardado || 'habilitado'}
             </p>
           </div>
-        </div>
+        </details>
       )}
 
       {resultado && (
