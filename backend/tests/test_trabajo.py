@@ -122,3 +122,16 @@ class TrabajoTests(TestCase):
             self.db.execute(update(instalaciones).where(instalaciones.c.id==self.venta).values(fecha=fecha));self.db.commit()
             corte=resumen_ventas(self.db,2026,12,'mes',intervalo=(date(2026,11,30),date(2026,12,14)),por_instalacion=True)
             self.assertEqual(corte['totales']['instaladores_cop'],esperado)
+
+class TrabajoConPiezaTests(TrabajoTests):
+    def test_pieza_idempotencia_y_saldo_legacy(self):
+        from app.api.v1.materiales import Ingreso
+        from app.services.materiales import ingresar
+        from app.db.registro_tables import material_piezas, material_eventos
+        ingresar(self.db,Ingreso(id=uuid4(),sku='ultra_hd:35:polarizado',cantidad=1,ancho_m='1.5',tipo='entero',partes=['1.5'],largo_m=30,abierto=True),'admin')
+        pieza=self.db.scalar(select(material_piezas.c.id))
+        self.db.execute(update(inventario).where(inventario.c.sku=='ultra_hd:35:polarizado').values(disponible_cm=0));self.db.commit()
+        p=self.solicitud(pieza_id=pieza)
+        self.ejecutar(p);self.assertTrue(self.ejecutar(p)['repetido'])
+        self.assertEqual(self.db.scalar(select(material_piezas.c.saldo_cm)),2845)
+        self.assertEqual(self.db.scalar(select(func.count()).select_from(material_eventos).where(material_eventos.c.tipo=='consumo')),1)

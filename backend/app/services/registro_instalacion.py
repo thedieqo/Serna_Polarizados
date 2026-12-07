@@ -157,6 +157,8 @@ def _insert_instalacion(
 ) -> tuple[int, dict]:
     desglose = desglose_registro(payload)
     desglose['ejecucion_version'] = 1
+    desglose['flujo_proceso'] = payload.iniciar_proceso
+    desglose['revision_pagos'] = 0
     desglose['plan_vidrios'] = [d.model_dump() for d in payload.detalles]
     desglose['mano_obra_estimada'] = desglose.get('mano_obra', [])
     desglose['mano_obra'] = []
@@ -170,7 +172,7 @@ def _insert_instalacion(
         "asignaciones_instaladores": _asignaciones(payload.detalles),
         "retiro_material_anterior": payload.retiro_material_anterior,
         "observaciones": payload.observaciones,
-        "estado": payload.estado,
+        "estado": "en_proceso" if payload.iniciar_proceso else payload.estado,
         "tipo_factura": payload.tipo_factura,
         "desglose_precios": desglose,
         "tarifas_aplicadas": tarifas_aplicadas(desglose, payload.detalles),
@@ -236,7 +238,7 @@ def guardar_registro(
     if payload.fecha is None:
         payload = payload.model_copy(update={'fecha': datetime.now(BOGOTA)})
     cobro = desglose_registro(payload)['cobro']
-    if cobro['total_cop'] is None or cobro['saldo_cop'] != 0:
+    if cobro['total_cop'] is None or (cobro['saldo_cop'] != 0 and not payload.iniciar_proceso):
         raise RegistroConflictError('PAGO_INCOMPLETO', 'Registra el pago completo del valor final antes de guardar')
     try:
         recepcion = None
@@ -261,7 +263,7 @@ def guardar_registro(
         detalles_guardados = _insert_detalles(db, instalacion_id, payload.detalles)
         if recepcion:
             desglose['recepcion_cliente'] = recepcion['datos']
-            desglose['orden_servicio'] = True
+            desglose['orden_servicio'] = not bool(payload.detalles)
             productos = original['productos']
             tiene_polarizado = any(p.startswith('Polarizado ') for p in productos)
             tiene_pelicula = any(p.startswith('Película ') for p in productos)

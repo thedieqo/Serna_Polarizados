@@ -102,3 +102,21 @@ class RecepcionTests(TestCase):
   self.assertTrue(puede_usar_ruta('administrador','POST',ruta))
   for rol in ['instalador','gerencia','propietario']:
    self.assertFalse(puede_usar_ruta(rol,'POST',ruta))
+
+ def test_qr_completa_formulario_y_queda_en_proceso_sin_pago(self):
+  recibir(Recepcion(**self.datos),self.db)
+  p=self.payload().model_copy(update={'iniciar_proceso':True,'pagos':[], 'detalles':RegistroInstalacionCreate(**_payload()).detalles[:1]})
+  # Validar también la entrada pública del formulario administrativo.
+  p=RegistroInstalacionCreate.model_validate(p.model_dump())
+  r=guardar_registro(self.db,p,sede='el-carmen')
+  row=self.db.execute(select(instalaciones).where(instalaciones.c.id==r.instalacion_id)).mappings().one()
+  self.assertEqual(row['estado'],'en_proceso')
+  self.assertEqual(row['desglose_precios']['cobro']['saldo_cop'],320000)
+  self.assertFalse(row['desglose_precios']['orden_servicio'])
+  self.assertEqual(pendientes('el-carmen',0,self.db)['registros'],[])
+  with self.assertRaises(RegistroConflictError):guardar_registro(self.db,p,sede='el-carmen')
+
+ def test_qr_admite_sede_valida_sin_mezclar_pendientes(self):
+  recibir(Recepcion(**(self.datos|{'sede':'mirolindo'})),self.db)
+  self.assertEqual(pendientes('el-carmen',0,self.db)['registros'],[])
+  self.assertEqual(len(pendientes('mirolindo',0,self.db)['registros']),1)

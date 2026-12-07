@@ -205,6 +205,7 @@ class DetalleVidrioInput(InputModel):
 
 
 class RegistroInstalacionCreate(InputModel):
+    iniciar_proceso: bool = False
     recepcion_id: str | None = Field(default=None, pattern=r"^[a-f0-9-]{36}$")
     total_acordado_cop: int | None = Field(default=None, strict=True, gt=0, le=1000000000)
     cliente: ClienteRegistroInput
@@ -239,8 +240,6 @@ class RegistroInstalacionCreate(InputModel):
     def validate_detalles(self):
         if not self.detalles and not self.recepcion_id:
             raise ValueError('Indica los detalles de instalación')
-        if self.recepcion_id and self.detalles:
-            raise ValueError('Los datos técnicos de una recepción QR los confirma el instalador')
         vistos = set()
         for detalle in self.detalles:
             clave = (detalle.vidrio_id, detalle.panel or "unico")

@@ -49,6 +49,6 @@ def consultar(db):
     for r in db.execute(select(inventario).order_by(inventario.c.tecnologia_id,inventario.c.opacidad_id,inventario.c.material)).mappings():
         consumo=consumidos.get(r['sku'],0)/100
         saldo=None if r['disponible_cm'] is None else r['disponible_cm']/100
-        items.append(dict(r)|{'tecnologia':label_for('tecnologias',r['tecnologia_id']), 'disponible_m':saldo, 'consumido_m':consumo, 'inicial_m':None if saldo is None else saldo+consumo, 'ancho_m':None})
+        items.append(dict(r)|{'tecnologia':next((t['label'] for t in TECNOLOGIAS_POLARIZADO if t['id']==r['tecnologia_id']),r['tecnologia_id']), 'disponible_m':saldo, 'consumido_m':consumo, 'inicial_m':None if saldo is None else saldo+consumo, 'ancho_m':None})
     movimientos=[dict(r) for r in db.execute(select(inventario_movimientos).where(inventario_movimientos.c.motivo!='Existencia inicial · 1 rollo de 200 m').order_by(inventario_movimientos.c.id.desc()).limit(100)).mappings()]
     return {'items':items,'movimientos':movimientos,'unidad':'metros lineales','rollo_m':None, 'corte_referencia_m':1.5}

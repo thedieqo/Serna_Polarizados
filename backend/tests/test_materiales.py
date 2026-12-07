@@ -1,0 +1,46 @@
+from unittest import TestCase
+from uuid import uuid4
+from sqlalchemy import create_engine, insert, select, func
+from sqlalchemy.orm import Session
+from pydantic import ValidationError
+from fastapi import HTTPException
+from app.db.registro_tables import metadata, inventario, material_piezas as piezas, material_eventos as eventos, inventario_movimientos
+from app.api.v1.materiales import Ingreso, Movimiento, administrador
+from app.services.materiales import ingresar, mover, cortar
+
+class MaterialTests(TestCase):
+ def setUp(self):
+  self.engine=create_engine('sqlite://');metadata.create_all(self.engine);self.db=Session(self.engine)
+  self.db.execute(insert(inventario).values(sku='hd',tecnologia_id='hd',opacidad_id='20',material='polarizado'))
+  self.data=dict(id=str(uuid4()),sku='hd',cantidad=2,ancho_m='1.8',tipo='partido',partes=['0.6']*3,largo_m='30')
+ def tearDown(self):self.db.close();self.engine.dispose()
+ def load(self,**kw):
+  p=Ingreso(**(self.data|kw));ingresar(self.db,p,'admin');return self.db.execute(select(piezas)).mappings().first()
+ def saldo(self,p):return self.db.execute(select(piezas.c.saldo_cm).where(piezas.c.id==p['id'])).scalar_one()
+ def test_medidas(self):
+  for kw in [dict(partes=['0.5']*3),dict(tipo='entero'),dict(largo_m=None),dict(partes=['-0.6','1.2','1.2'])]:
+   with self.subTest(kw=kw),self.assertRaises(ValidationError):Ingreso(**(self.data|kw))
+ def test_ingreso_idempotente(self):
+  self.load();self.assertTrue(ingresar(self.db,Ingreso(**self.data),'admin')['repetido'])
+  self.assertEqual(self.db.scalar(select(func.count()).select_from(piezas)),6)
+  with self.assertRaises(HTTPException):ingresar(self.db,Ingreso(**(self.data|dict(cantidad=3))),'admin')
+ def test_exhibicion_consumo_correccion(self):
+  p=self.load();mover(self.db,p['id'],Movimiento(revision=1,tipo='exhibir'),'admin');self.assertEqual(self.saldo(p),3000)
+  with self.assertRaises(HTTPException):mover(self.db,p['id'],Movimiento(revision=1,tipo='exhibir'),'admin')
+  mover(self.db,p['id'],Movimiento(revision=2,tipo='consumo',metros='1.25'),'admin');self.assertEqual(self.saldo(p),2875)
+  self.assertEqual(self.db.scalar(select(inventario_movimientos.c.cantidad_cm)),-125)
+  with self.assertRaises(HTTPException):mover(self.db,p['id'],Movimiento(revision=3,tipo='consumo',metros=30),'admin')
+  mover(self.db,p['id'],Movimiento(revision=3,tipo='correccion',metros=27,motivo='Medición real'),'admin');self.assertEqual(self.saldo(p),2700)
+  self.assertEqual(self.db.scalar(select(func.count()).select_from(eventos).where(eventos.c.pieza_id==p['id'])),4)
+ def test_corte_elige_pieza_y_controla_stock(self):
+  p=self.load(abierto=True)
+  with self.assertRaises(ValueError):cortar(self.db,p['id'],'otro',100,'instalador','x','vidrio')
+  cortar(self.db,p['id'],'hd',100,'instalador','x','vidrio');self.assertEqual(self.saldo(p),2900)
+  with self.assertRaises(ValueError):cortar(self.db,p['id'],'hd',3000,'instalador','y','vidrio')
+ def test_saldo_desconocido(self):
+  p=self.load(abierto=True,largo_m=None);cortar(self.db,p['id'],'hd',100,'instalador','x','vidrio');self.assertIsNone(self.saldo(p))
+  mover(self.db,p['id'],Movimiento(revision=2,tipo='correccion',metros=10,motivo='Medido'),'admin');self.assertEqual(self.saldo(p),1000)
+ def test_solo_administrador_registra(self):
+  administrador('administrador')
+  for rol in ['gerente','instalador','call_center','propietario']:
+   with self.assertRaises(HTTPException):administrador(rol)

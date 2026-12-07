@@ -60,7 +60,7 @@ def preview_registro(payload: RegistroInstalacionCreate, db: Session = Depends(g
     if cobro['total_cop'] is None:
         preview.guardado_habilitado = False
         preview.motivos.append('Hay precios pendientes de definir')
-    elif cobro['saldo_cop'] != 0:
+    elif cobro['saldo_cop'] != 0 and not payload.iniciar_proceso:
         preview.guardado_habilitado = False
         preview.motivos.append(f"Falta registrar ${cobro['saldo_cop']:,} COP en medios de pago")
     if payload.tipo_descuento == 'referido':
@@ -96,12 +96,13 @@ def create_registro(
 
 @router.get("/historial", response_model=HistorialResponse)
 def read_historial(
+    solo_completadas: bool = False,
     q: Optional[str] = Query(default=None, max_length=100),
     skip: int = Query(default=0, ge=0),
     limit: int = Query(default=20, ge=1, le=100),
     db: Session = Depends(get_db),
 ):
-    return crud.instalacion.get_historial(db, q=q, skip=skip, limit=limit)
+    return crud.instalacion.get_historial(db, q=q, skip=skip, limit=limit, solo_completadas=solo_completadas)
 
 
 @router.get("/referidos/{placa}")
@@ -193,3 +194,44 @@ def read_instalacion(instalacion_id: int, db: Session = Depends(get_db)):
             detail="Instalación no encontrada",
         )
     return db_instalacion
+
+# Operación diaria: no se ocultan los trabajos pendientes por falta de pago.
+from pydantic import BaseModel, Field, ConfigDict
+from sqlalchemy import select, update, and_, not_, or_
+from app.db.registro_tables import instalaciones as tabla_instalaciones, vehiculos as tabla_vehiculos, clientes as tabla_clientes
+from app.services.proceso import pendientes_orden
+from app.schemas.registro_instalacion import PagoInput
+from app.core.cobros import calcular_cobro
+from datetime import datetime, timezone
+
+@router.get('/operacion/en-proceso', dependencies=[Depends(require_admin_identity)])
+def en_proceso(offset:int=Query(0,ge=0),db:Session=Depends(get_db)):
+ completa=and_(tabla_instalaciones.c.estado=='finalizado',tabla_instalaciones.c.desglose_precios['cobro']['saldo_cop'].as_integer()==0)
+ q=select(tabla_instalaciones,tabla_vehiculos.c.placa,tabla_clientes.c.nombre).join(tabla_vehiculos,tabla_vehiculos.c.id==tabla_instalaciones.c.vehiculo_id).join(tabla_clientes,tabla_clientes.c.id==tabla_vehiculos.c.cliente_id).where(tabla_instalaciones.c.estado!='anulado',or_(not_(completa),tabla_instalaciones.c.desglose_precios['cobro']['saldo_cop'].as_integer().is_(None))).order_by(tabla_instalaciones.c.fecha.desc(),tabla_instalaciones.c.id.desc()).offset(offset).limit(21)
+ filas=db.execute(q).mappings().all()
+ return {'hay_mas':len(filas)>20,'registros':[{'id':v['id'],'placa':v['placa'],'nombre':v['nombre'],'cobro':(v['desglose_precios'] or {}).get('cobro',{}),'revision':(v['desglose_precios'] or {}).get('revision_pagos',0),'pendientes':pendientes_orden(db,v)} for v in filas[:20]]}
+
+class PagosOperacion(BaseModel):
+ model_config=ConfigDict(extra='forbid')
+ revision:int=Field(ge=0)
+ pagos:list[PagoInput]=Field(min_length=1,max_length=20)
+
+@router.put('/operacion/{ident}/pagos',dependencies=[Depends(require_write_access)])
+def guardar_pago_operacion(ident:int,payload:PagosOperacion,db:Session=Depends(get_db),actor:str=Depends(require_admin_identity)):
+ v=db.execute(select(tabla_instalaciones).where(tabla_instalaciones.c.id==ident).with_for_update()).mappings().first()
+ if not v:raise HTTPException(404,'Instalación no encontrada en esta sede.')
+ if v['estado'] in ('anulado','finalizado'):raise HTTPException(409,'La instalación ya está cerrada.')
+ d=dict(v['desglose_precios'] or {});c=d.get('cobro',{})
+ if payload.revision!=d.get('revision_pagos',0):raise HTTPException(409,'Los pagos cambiaron. Actualiza antes de continuar.')
+ if c.get('total_cop') is None:raise HTTPException(409,'Falta definir el valor de esta instalación.')
+ try:nuevo=calcular_cobro(c['subtotal_cop'],c['descuento_cop'],c.get('motivo_descuento'),payload.pagos)
+ except ValueError as e:raise HTTPException(422,str(e))
+ # Son abonos nuevos: nunca reemplazan pagos anteriores.
+ anteriores=[PagoInput(**p) for p in c.get('pagos',[])]
+ try:nuevo=calcular_cobro(c['subtotal_cop'],c['descuento_cop'],c.get('motivo_descuento'),anteriores+payload.pagos)
+ except ValueError as e:raise HTTPException(422,str(e))
+ d['cobro']=dict(c,**nuevo);d['revision_pagos']=payload.revision+1
+ d['historial_pagos']=d.get('historial_pagos',[])+[{'por':actor,'fecha':datetime.now(timezone.utc).isoformat(),'pagos':[p.model_dump() for p in payload.pagos]}]
+ estado='finalizado' if nuevo['saldo_cop']==0 and not pendientes_orden(db,dict(v,desglose_precios=d)) else 'en_proceso'
+ db.execute(update(tabla_instalaciones).where(tabla_instalaciones.c.id==ident).values(desglose_precios=d,estado=estado));db.commit()
+ return {'estado':estado}

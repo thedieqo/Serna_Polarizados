@@ -7,6 +7,7 @@ from sqlalchemy.exc import IntegrityError
 from app.api.v1.soporte import get_soporte_db
 from app.core.auth import require_sede,require_role_access,require_admin_identity
 from app.db.recepcion_tables import recepciones
+from app.core.sedes import SEDES
 
 PRODUCTOS=["Polarizado nano cerámico","Película nano cerámico","Polarizado High definition","Película High definition","Polarizado Ultra Hd","Película Ultra Hd","Polarizado IRX","Película IRX","Polarizado Color Stable 3M","Película Color Stable 3M","Polarizado Ceramic IR 3M","Película Ceramic IR 3M","Laminado Semi-blindaje","PPF","Wrap","Winshield"]
 MEDIOS=["efectivo","transferencia","tarjeta_debito","tarjeta_credito","sistecredito"]
@@ -14,7 +15,12 @@ router=APIRouter(prefix="/recepcion",tags=["recepcion"])
 class Recepcion(BaseModel):
  model_config=ConfigDict(extra="forbid",str_strip_whitespace=True)
  id:UUID
- sede:Literal["el-carmen"]="el-carmen"
+ sede:str="el-carmen"
+ @field_validator("sede")
+ @classmethod
+ def sede_valida(cls,v):
+  if v not in SEDES:raise ValueError("Sede no válida")
+  return v
  nombre:str=Field(min_length=3,max_length=120)
  tipo_documento:Literal["Cédula","NIT","Cédula de extranjería"]
  documento:str=Field(pattern=r"^[0-9]{5,15}$")

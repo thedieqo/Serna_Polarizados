@@ -89,3 +89,6 @@ app.include_router(mantenimiento.router,prefix="/api/v1")
 
 from app.api.v1 import checklist
 app.include_router(checklist.router,prefix='/api/v1')
+
+from app.api.v1 import materiales
+app.include_router(materiales.router,prefix='/api/v1',dependencies=protegido)

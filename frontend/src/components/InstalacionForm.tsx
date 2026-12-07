@@ -58,7 +58,7 @@ export default function InstalacionForm({ onCancel, recepcion }: { onCancel?: ()
     marca: recepcion?.datos.vehiculo || '',
     descripcion: '',
   })
-  const [pagos, setPagos] = useState(recepcion?recepcion.datos.medios.map(medio=>({medio,monto:recepcion.datos.medios.length===1?String(recepcion.datos.total_cop):''})):[{ medio: 'efectivo', monto: '' }])
+  const [pagos, setPagos] = useState(recepcion?recepcion.datos.medios.map(medio=>({medio,monto:''})):[{ medio: 'efectivo', monto: '' }])
   const [totalAcordado,setTotalAcordado]=useState(String(recepcion?.datos.total_cop||''))
   const [tipoDescuento, setTipoDescuento] = useState<'ninguno' | 'referido' | 'agenda' | 'especial'>('ninguno')
   const [placaReferido, setPlacaReferido] = useState('')
@@ -191,6 +191,7 @@ export default function InstalacionForm({ onCancel, recepcion }: { onCancel?: ()
     retiro_material_anterior: retiroMaterial,
     observaciones: observaciones || null,
     estado: 'programado',
+    iniciar_proceso: true,
     detalles: detalles.flatMap<DetalleVidrioInput>((detalle) => detalle.vidrio_id === 'cuatro_laterales'
       ? ['laterales_delanteros', 'laterales_traseros'].map(vidrio => ({ ...detalle, vidrio_id: vidrio, panel: null, grupo: 'cuatro_laterales' as const }))
       : [{ ...detalle, panel: detalle.panel || null, grupo: null }]),
@@ -251,7 +252,7 @@ export default function InstalacionForm({ onCancel, recepcion }: { onCancel?: ()
       <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
         <div>
           <h3 className="text-lg font-medium text-gray-900">Nueva instalación</h3>
-          <p className="text-sm text-gray-500 mt-1">Polarizado - resumen y guardado cuando esté habilitado.</p>
+          <p className="text-sm text-gray-500 mt-1">Completa los datos para iniciar el trabajo.</p>
         </div>
         {onCancel && (
           <button
@@ -686,7 +687,7 @@ export default function InstalacionForm({ onCancel, recepcion }: { onCancel?: ()
         <div className="mt-6 p-4 bg-green-50 border border-green-200 rounded-md text-sm text-green-900">
           <p className="font-semibold">Instalación guardada correctamente.</p>
           <p>
-            Código de instalación: SP{resultado.instalacion_id} · Vidrios guardados:{' '}
+            En proceso · SP{resultado.instalacion_id} · Vidrios guardados:{' '}
             {resultado.detalles_guardados}
           </p>
           <p>

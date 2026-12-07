@@ -223,3 +223,20 @@ vidrios_realizados = Table('vidrios_realizados', metadata,
     CheckConstraint('cortado_cm > 0', name='corte_positivo'),
     UniqueConstraint('instalacion_id', 'slot', name='vidrio_realizado_unico'),
 )
+
+# Cajas y fracciones físicas: independientes del saldo agregado histórico.
+material_ingresos = Table('material_ingresos', metadata,
+ Column('id',String,primary_key=True),Column('datos',JSON,nullable=False),
+ Column('creado_por',String,nullable=False),Column('created_at',DateTime(timezone=True),server_default=func.now()))
+material_piezas = Table('material_piezas',metadata,
+ Column('id',String,primary_key=True),Column('ingreso_id',String,ForeignKey('material_ingresos.id'),nullable=False),
+ Column('sku',String,ForeignKey('inventario.sku'),nullable=False),Column('caja',Integer,nullable=False),Column('parte',Integer,nullable=False),
+ Column('ancho_mm',Integer,nullable=False),Column('inicial_cm',Integer,nullable=True),Column('saldo_cm',Integer,nullable=True),
+ Column('estado',String,nullable=False),Column('revision',Integer,nullable=False,default=1),
+ CheckConstraint('ancho_mm > 0'),CheckConstraint('saldo_cm IS NULL OR saldo_cm >= 0'),
+ CheckConstraint('inicial_cm IS NULL OR inicial_cm >= 0'))
+material_eventos = Table('material_eventos',metadata,
+ Column('id',String,primary_key=True),Column('pieza_id',String,ForeignKey('material_piezas.id'),nullable=False),
+ Column('tipo',String,nullable=False),Column('cantidad_cm',Integer,nullable=False,default=0),
+ Column('datos',JSON,nullable=False),Column('por',String,nullable=False),
+ Column('created_at',DateTime(timezone=True),server_default=func.now()))

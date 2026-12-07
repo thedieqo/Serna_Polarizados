@@ -1,3 +1,5 @@
+from app.db.registro_tables import material_piezas
+from app.services.materiales import cortar
 """Ejecución real: identidad aprobada, vidrio único y stock en una transacción."""
 from collections import defaultdict
 from datetime import datetime, timezone
@@ -60,7 +62,7 @@ def buscar(db, placa):
         if not slots: continue  # Histórico anterior al cambio: nunca descontar por segunda vez.
         hechos = set(db.execute(select(realizados.c.slot).where(realizados.c.instalacion_id == row['id'])).scalars())
         resultados.append({'id':row['id'], 'placa':row['placa'], 'fecha':row['fecha'],
-                           'orden_servicio':bool(row['desglose_precios'].get('orden_servicio')), 'materiales':materiales if row['desglose_precios'].get('orden_servicio') else [], 'vidrios':[v | {'realizado':v['slot'] in hechos} for v in slots]})
+                           'orden_servicio':bool(row['desglose_precios'].get('orden_servicio')), 'piezas':[dict(p) for p in db.execute(select(material_piezas)).mappings()], 'materiales':materiales if row['desglose_precios'].get('orden_servicio') else [], 'vidrios':[v | {'realizado':v['slot'] in hechos} for v in slots]})
     return resultados
 
 
@@ -69,6 +71,8 @@ def confirmar(db, email, solicitud):
     persona = trabajador(db, email, bloquear=True)
     if not persona: raise TrabajoError('Gerencia debe aprobar tu cuenta en esta sede antes de registrar trabajos.')
     datos = solicitud.model_dump(mode='json')
+    for vidrio in datos['vidrios']:
+        if vidrio.get('pieza_id') is None:vidrio.pop('pieza_id',None)
     huella = hashlib.sha256(json.dumps(datos, sort_keys=True).encode()).hexdigest()
     anterior = db.execute(select(confirmaciones).where(confirmaciones.c.id == str(solicitud.id))).mappings().first()
     if anterior:
@@ -83,6 +87,7 @@ def confirmar(db, email, solicitud):
     hechos = set(db.execute(select(realizados.c.slot).where(realizados.c.instalacion_id == venta['id'])).scalars())
     nuevos = []
     consumos = defaultdict(int)
+    cortes_piezas = []
     for corte in solicitud.vidrios:
         if corte.slot not in slots or corte.slot in hechos:
             raise TrabajoError('Uno de los vidrios ya fue confirmado o no pertenece a esta instalación. Actualiza la búsqueda.')
@@ -99,6 +104,10 @@ def confirmar(db, email, solicitud):
         tarifa = 35000 if corte.tipo_parabrisas != 'normal' else slot['valor_cop']
         label = slot['vidrio'] + (f' · {corte.tipo_parabrisas}' if corte.tipo_parabrisas != 'normal' else '')
         cm = int(corte.metros * 100)
+        if corte.pieza_id:
+            cortes_piezas.append((str(corte.pieza_id),slot['sku'],cm,corte.slot))
+        elif db.execute(select(material_piezas.c.id).where(material_piezas.c.sku==slot['sku']).limit(1)).first():
+            raise TrabajoError('Selecciona el rollo o parte en uso para este vidrio.')
         consumos[slot['sku']] += cm
         nuevos.append({'confirmacion_id':str(solicitud.id),'instalacion_id':venta['id'], 'slot':corte.slot,
                        'vidrio':label, 'sku':slot['sku'],'cortado_cm':cm,'valor_cop':tarifa})
@@ -106,9 +115,13 @@ def confirmar(db, email, solicitud):
         raise TrabajoError('Un vehículo no puede registrar simultáneamente sunroof sencillo y doble.')
     ahora = datetime.now(timezone.utc)
     db.execute(insert(confirmaciones).values(id=str(solicitud.id), instalacion_id=venta['id'], trabajador_id=persona['id'], solicitud_hash=huella, created_at=ahora))
+    for pid,sku,cm,slot in sorted(cortes_piezas):
+        try:cortar(db,pid,sku,cm,email,str(solicitud.id),slot)
+        except ValueError as e:raise TrabajoError(str(e))
     for sku, cm in sorted(consumos.items()):
-        r = db.execute(update(inventario).where(inventario.c.sku == sku, ((inventario.c.disponible_cm.is_(None)) | (inventario.c.disponible_cm >= cm))).values(disponible_cm=inventario.c.disponible_cm-cm))
-        if r.rowcount != 1: raise TrabajoError('No hay material suficiente para los metros ingresados. Revisa el corte y el inventario.')
+        if not any(psku == sku for _, psku, _, _ in cortes_piezas):
+            r = db.execute(update(inventario).where(inventario.c.sku == sku, ((inventario.c.disponible_cm.is_(None)) | (inventario.c.disponible_cm >= cm))).values(disponible_cm=inventario.c.disponible_cm-cm))
+            if r.rowcount != 1: raise TrabajoError('No hay material suficiente para los metros ingresados. Revisa el corte y el inventario.')
         db.execute(insert(inventario_movimientos).values(sku=sku, instalacion_id=venta['id'], confirmacion_id=str(solicitud.id), cantidad_cm=-cm, motivo=f'Corte confirmado · {persona["nombre"]}'))
     db.execute(insert(realizados), nuevos)
     desglose = dict(venta['desglose_precios'])
@@ -116,14 +129,17 @@ def confirmar(db, email, solicitud):
         {'instalador_id':persona['id'],'instalador':persona['nombre'],'vidrio':n['vidrio'],'panel':None,
          'valor_cop':n['valor_cop'],'confirmado_en':ahora.isoformat(),'confirmacion_id':str(solicitud.id)} for n in nuevos]
     estado = 'finalizado' if not desglose.get('orden_servicio') and all(v['opcional'] or key in hechos for key,v in slots.items()) else 'en_proceso'
+    if desglose.get('flujo_proceso') and (desglose.get('cobro',{}).get('saldo_cop') != 0 or any(s.get('estado')!='finalizado' for s in desglose.get('servicios_adicionales',[]))):estado='en_proceso'
     campos={'desglose_precios':desglose,'estado':estado}
     if desglose.get('orden_servicio'):
         from app.core.catalogs import label_for
         zonas=list(venta['zonas'] or [])
         asignaciones=list(venta['asignaciones_instaladores'] or [])
         for n in nuevos:
-            tecnologia,opacidad,material=n['sku'].split(':')
-            zonas.append({'vidrio':n['vidrio'],'tecnologia':label_for('tecnologias',tecnologia),'opacidad':opacidad,'material':material,'cortado_cm':n['cortado_cm']})
+            mat=db.execute(select(inventario).where(inventario.c.sku==n['sku'])).mappings().one()
+            try: tecnologia=label_for('tecnologias',mat['tecnologia_id'])
+            except (KeyError, StopIteration): tecnologia=mat['tecnologia_id']
+            zonas.append({'vidrio':n['vidrio'],'tecnologia':tecnologia,'opacidad':mat['opacidad_id'],'material':mat['material'],'cortado_cm':n['cortado_cm']})
             asignaciones.append({'vidrio':n['vidrio'],'instalador':persona['nombre']})
         campos.update(zonas=zonas,asignaciones_instaladores=asignaciones)
     db.execute(update(instalaciones).where(instalaciones.c.id == venta['id']).values(**campos))

@@ -1,10 +1,11 @@
-import {useAuth} from '../context/AuthContext'
 import {useEffect,useState} from 'react'
-import api from '../services/api'
+import QRCode from 'qrcode'
+import {sedes} from '../lib/sedes'
+import './recepcion.css'
 export type RecepcionCliente={id:string;datos:{nombre:string;documento:string;tipo_documento:string;email:string;telefono?:string|null;vehiculo:string;placa:string;productos:string[];total_cop:number;medios:string[]}}
-export default function RecepcionesPage({onContinuar}:{onContinuar?:(recepcion:RecepcionCliente)=>void}){
- const {rol}=useAuth()
- const [lista,setLista]=useState<RecepcionCliente[]>([]),[revision,setRevision]=useState(0),[error,setError]=useState(''),[loading,setLoading]=useState(true),[pagina,setPagina]=useState(0),[mas,setMas]=useState(false)
- useEffect(()=>{let active=true;setLoading(true);setError('');api.get('/recepcion/pendientes',{params:{offset:pagina*20}}).then(r=>{if(active){setLista(r.data.registros);setMas(r.data.hay_mas)}}).catch(()=>{if(active)setError('No pudimos consultar las recepciones. Reintenta actualizar.')}).finally(()=>{if(active)setLoading(false)});return()=>{active=false}},[revision,pagina])
- return <section className="space-y-5"><h2 className="text-2xl font-semibold">Recepciones del QR</h2><p>Confirma el pago y completa la instalación. Recibir el formulario todavía no registra una venta ni consume inventario.</p><div className="flex gap-4 items-center"><img src="/qr-el-carmen.png" alt="QR de registro de clientes de El Carmen" width="140" height="140"/><div><a className="underline" href="/registro-cliente?sede=el-carmen" target="_blank" rel="noreferrer">Abrir formulario del cliente</a><br/><a className="underline" href="/qr-el-carmen.png" download>Descargar QR</a></div></div><button onClick={()=>setRevision(v=>v+1)}>Actualizar recepciones</button>{error&&<p role="alert">{error}</p>}{loading?<p role="status">Consultando…</p>:lista.map(r=><article className="p-5 border rounded-xl" key={r.id}><h3 className="font-semibold">{r.datos.placa} · {r.datos.nombre}</h3><p>{r.datos.vehiculo} · {r.datos.productos.join(', ')}</p><p>Total informado: $ {r.datos.total_cop.toLocaleString('es-CO')}</p>{rol==='administrador'&&onContinuar?<button className="underline mt-3" onClick={()=>onContinuar(r)}>Continuar con instalación</button>:<p>El administrador de la sede completa este registro en Nueva instalación.</p>}</article>)}{!loading&&!lista.length&&!error&&<p>No hay recepciones pendientes.</p>}<div className="flex gap-5"><button disabled={!pagina||loading} onClick={()=>setPagina(p=>p-1)}>Anterior</button><button disabled={!mas||loading} onClick={()=>setPagina(p=>p+1)}>Siguiente</button></div></section>
+export default function RecepcionesPage(){
+ const sede=sessionStorage.getItem('serna-sede')||'el-carmen',url=`${window.location.origin}/registro-cliente?sede=${encodeURIComponent(sede)}`
+ const [qr,setQr]=useState(''),[error,setError]=useState(false)
+ useEffect(()=>{let vivo=true;QRCode.toDataURL(url,{width:720,margin:4,errorCorrectionLevel:'M'}).then(q=>{if(vivo)setQr(q)}).catch(()=>{if(vivo)setError(true)});return()=>{vivo=false}},[url])
+ return <section className="recepcion-qr"><h2>Recepción de clientes</h2><p>{sedes.find(s=>s.id===sede)?.nombre}</p>{qr?<img src={qr} width="360" height="360" alt="Escanea para registrar los datos de ingreso del vehículo"/>:<p role="status">{error?'No se pudo generar el QR. Abre el formulario con el enlace.':'Preparando QR…'}</p>}<p>Escanea para registrar tu vehículo</p><div><a href={url} target="_blank" rel="noreferrer">Abrir formulario</a>{qr&&<a href={qr} download={`qr-${sede}.png`}>Descargar QR</a>}</div></section>
 }

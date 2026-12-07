@@ -1,9 +1,9 @@
+import NuevaInstalacionPage from './pages/NuevaInstalacionPage'
 import './pages/propietario.css'
 import PendientesPage from './pages/PendientesPage'
 import EquipoPage from './pages/EquipoPage'
 import AgendaPage from './pages/AgendaPage'
-import ConfirmarRecepcion from './components/ConfirmarRecepcion'
-import RecepcionesPage, {type RecepcionCliente} from './pages/RecepcionesPage'
+import RecepcionesPage from './pages/RecepcionesPage'
 import {useNavigation} from './lib/useNavigation'
 import PersonalPage from './pages/PersonalPage'
 import GerenciaPage from './pages/GerenciaPage'
@@ -14,25 +14,22 @@ import InstaladoresPage from './pages/InstaladoresPage'
 import { sedes } from './lib/sedes'
 import InventarioPage from './pages/InventarioPage'
 import { lazy, Suspense, useEffect, useState } from 'react'
-import InstalacionForm from './components/InstalacionForm'
 import InstalacionesPage from './pages/InstalacionesPage'
 import LoginScreen from './components/LoginScreen'
 import { AuthProvider, useAuth } from './context/AuthContext'
 
 const PropietarioPage=lazy(()=>import('./pages/PropietarioPage'))
 const PagosPage=lazy(()=>import('./pages/PagosPage'))
-const AsistenciasPage=lazy(()=>import('./pages/PagosPage').then(m=>({default:m.AsistenciasPage})))
 
 const MantenimientoPage=lazy(()=>import('./pages/MantenimientoPage'))
 
-type Tab = 'pendientes' | 'mantenimiento' | 'pagos' | 'asistencias' | 'agenda' | 'recepciones' | 'personal' | 'gerencia' | 'nueva' | 'registro' | 'inventario' | 'ventas' | 'mi-trabajo' | 'instaladores' | 'mensajes'
+type Tab = 'pendientes' | 'mantenimiento' | 'pagos' | 'agenda' | 'recepciones' | 'personal' | 'gerencia' | 'nueva' | 'registro' | 'inventario' | 'ventas' | 'mi-trabajo' | 'instaladores' | 'mensajes'
 
 const navItems: Array<{ id: Tab; label: string }> = [
   {id:'pendientes',label:'Pendientes'},
   {id:'mantenimiento',label:'Mantenimiento'},
   {id:'agenda',label:'Agenda'},
-  {id:'asistencias',label:'Asistencia'},
-  {id:'recepciones',label:'Recepciones QR'},
+  {id:'recepciones',label:'Recepción QR'},
   { id: 'gerencia', label: 'Gerencia' },
   { id: 'personal', label: 'Empleados' },
   { id: 'nueva', label: 'Nueva instalación' },
@@ -53,13 +50,10 @@ function AppShell(){
 }
 
 function Workspace() {
-  const [recepcionEnCurso,setRecepcionEnCurso]=useState<{sede:string;datos:RecepcionCliente}|null>(null)
-  const recepcionActual=recepcionEnCurso?.sede===sessionStorage.getItem('serna-sede')?recepcionEnCurso.datos:undefined
-
   const [activeTab, setActiveTab] = useNavigation('tab','gerencia')
   const { loading, authorized, email, signOut, rol, entrar, perfiles } = useAuth()
 
-  const permitidas = rol === 'mantenimiento' ? ['mantenimiento'] : rol === 'call_center' ? ['agenda'] : rol === 'propietario' ? ['ventas','pagos'] : rol === 'instalador' ? ['mi-trabajo'] : rol === 'administrador' ? ['recepciones','agenda','nueva','registro','inventario','personal','asistencias','pendientes'] : ['gerencia','agenda','mensajes']
+  const permitidas = rol === 'mantenimiento' ? ['mantenimiento'] : rol === 'call_center' ? ['agenda'] : rol === 'propietario' ? ['ventas','pagos'] : rol === 'instalador' ? ['mi-trabajo'] : rol === 'administrador' ? ['recepciones','nueva','registro','agenda','inventario','pendientes'] : ['gerencia','agenda','mensajes']
   useEffect(()=>{if(new URLSearchParams(window.location.search).has('abrir_agenda')&&['call_center','administrador','gerencia'].includes(rol||'')){setActiveTab('agenda');history.replaceState(null,'',window.location.pathname)}},[])
   const tab = permitidas.includes(activeTab) ? activeTab : permitidas[0]
 
@@ -100,7 +94,7 @@ function Workspace() {
       <nav className="bg-white border-b border-slate-200 sticky top-0 z-10">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex overflow-x-auto space-x-1 sm:space-x-2">
-            {navItems.filter(item => permitidas.includes(item.id)).map((item) => (
+            {navItems.filter(item => permitidas.includes(item.id)).sort((a,b)=>rol==='administrador'?permitidas.indexOf(a.id)-permitidas.indexOf(b.id):0).map((item) => (
               <button
                 key={item.id}
                 aria-current={tab===item.id?'page':undefined}
@@ -111,7 +105,7 @@ function Workspace() {
                     : 'border-transparent text-slate-600 hover:text-slate-900 hover:border-slate-300'
                 }`}
               >
-                {rol==='propietario'&&item.id==='ventas'?'Resumen':rol==='gerencia'&&item.id==='gerencia'?'Sedes':rol==='gerencia'&&item.id==='agenda'?'Equipo':item.label}
+                {rol==='propietario'&&item.id==='ventas'?'Resumen':rol==='gerencia'&&item.id==='gerencia'?'Sedes':rol==='gerencia'&&item.id==='agenda'?'Equipo':rol==='administrador'&&item.id==='agenda'?'Agendas':item.label}
               </button>
             ))}
           </div>
@@ -119,7 +113,7 @@ function Workspace() {
       </nav>
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
-        {(!['propietario','mantenimiento'].includes(rol||'')&&rol!=='gerencia')&&perfiles.find(p=>p.rol===rol)?.sedes.length!>1&&<div className="flex flex-wrap items-center justify-end gap-3 mb-6"><label className="text-sm" htmlFor="gerencia-sede">Sede de trabajo</label><select id="gerencia-sede" disabled={cambiando} className="rounded-lg border px-3 py-2 text-sm" value={sessionStorage.getItem('serna-sede')||''} onChange={e=>void abrir(tab,e.target.value)}>{perfiles.find(p=>p.rol===rol)?.sedes.map(s=><option key={s.id} value={s.id}>{s.nombre}</option>)}</select></div>}
+        {(!['propietario','mantenimiento','administrador'].includes(rol||'')&&rol!=='gerencia')&&perfiles.find(p=>p.rol===rol)?.sedes.length!>1&&<div className="flex flex-wrap items-center justify-end gap-3 mb-6"><label className="text-sm" htmlFor="gerencia-sede">Sede de trabajo</label><select id="gerencia-sede" disabled={cambiando} className="rounded-lg border px-3 py-2 text-sm" value={sessionStorage.getItem('serna-sede')||''} onChange={e=>void abrir(tab,e.target.value)}>{perfiles.find(p=>p.rol===rol)?.sedes.map(s=><option key={s.id} value={s.id}>{s.nombre}</option>)}</select></div>}
         {cambioError&&<p role="alert">{cambioError}</p>}
         {rol === 'gerencia' && <div hidden={tab!=='gerencia'}><GerenciaPage seleccionarSede={async s=>{if(sessionStorage.getItem('serna-sede')!==s)await entrar('gerencia',s)}} /></div>}
         <Suspense fallback={<p role="status" className="text-sm text-slate-500">Cargando…</p>}><div key={sessionStorage.getItem('serna-sede')}>
@@ -127,10 +121,9 @@ function Workspace() {
         {tab === 'mantenimiento' && <MantenimientoPage />}
         {tab === 'agenda' && (rol==='gerencia'?<EquipoPage/>:<AgendaPage />)}
         {tab === 'pagos' && <PagosPage />}
-        {tab === 'asistencias' && <AsistenciasPage />}
         {tab === 'personal' && <PersonalPage sedeInicial={sessionStorage.getItem('serna-sede')||''} />}
-        {tab === 'recepciones' && <RecepcionesPage onContinuar={r=>{setRecepcionEnCurso({sede:sessionStorage.getItem('serna-sede')||'',datos:r});setActiveTab('nueva')}} />}
-        {(tab === 'nueva'||recepcionActual)&&<div hidden={tab!=='nueva'}>{recepcionActual?<ConfirmarRecepcion key={recepcionActual.id} recepcion={recepcionActual} onCancel={()=>{setRecepcionEnCurso(null);setActiveTab('recepciones')}}/>:<InstalacionForm/>}</div>}
+        {tab === 'recepciones' && <RecepcionesPage />}
+        {tab === 'nueva' && <NuevaInstalacionPage />}
         {tab === 'ventas' && <PropietarioPage />}
         {tab === 'registro' && <InstalacionesPage />}
         {tab === 'inventario' && <InventarioPage />}

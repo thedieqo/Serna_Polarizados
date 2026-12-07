@@ -49,6 +49,7 @@ export interface DetalleVidrioInput {
 }
 
 export interface RegistroInstalacionCreate {
+  iniciar_proceso?: boolean;
   recepcion_id?: string;
   total_acordado_cop?: number;
   cliente: RegistroClienteInput;

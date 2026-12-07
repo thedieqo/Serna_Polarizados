@@ -45,7 +45,7 @@ export const instalacionesService = {
   },
   getHistorial: async (q: string, skip: number, limit: number): Promise<HistorialResponse> => {
     const response = await api.get<HistorialResponse>('/instalaciones/historial', {
-      params: { q: q || undefined, skip, limit },
+      params: { q: q || undefined, skip, limit, solo_completadas: true },
     });
     return response.data;
   },
