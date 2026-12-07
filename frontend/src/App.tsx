@@ -1,4 +1,5 @@
 import './pages/propietario.css'
+import EquipoPage from './pages/EquipoPage'
 import AgendaPage from './pages/AgendaPage'
 import ConfirmarRecepcion from './components/ConfirmarRecepcion'
 import RecepcionesPage, {type RecepcionCliente} from './pages/RecepcionesPage'
@@ -108,7 +109,7 @@ function Workspace() {
                     : 'border-transparent text-slate-600 hover:text-slate-900 hover:border-slate-300'
                 }`}
               >
-                {rol==='propietario'&&item.id==='ventas'?'Resumen':rol==='gerencia'&&item.id==='gerencia'?'Sedes':item.label}
+                {rol==='propietario'&&item.id==='ventas'?'Resumen':rol==='gerencia'&&item.id==='gerencia'?'Sedes':rol==='gerencia'&&item.id==='agenda'?'Equipo':item.label}
               </button>
             ))}
           </div>
@@ -116,12 +117,12 @@ function Workspace() {
       </nav>
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
-        {(!['propietario','mantenimiento'].includes(rol||'')&&(rol!=='gerencia'||tab==='agenda'))&&perfiles.find(p=>p.rol===rol)?.sedes.length!>1&&<div className="flex flex-wrap items-center justify-end gap-3 mb-6"><label className="text-sm" htmlFor="gerencia-sede">Sede de trabajo</label><select id="gerencia-sede" disabled={cambiando} className="rounded-lg border px-3 py-2 text-sm" value={sessionStorage.getItem('serna-sede')||''} onChange={e=>void abrir(tab,e.target.value)}>{perfiles.find(p=>p.rol===rol)?.sedes.map(s=><option key={s.id} value={s.id}>{s.nombre}</option>)}</select></div>}
+        {(!['propietario','mantenimiento'].includes(rol||'')&&rol!=='gerencia')&&perfiles.find(p=>p.rol===rol)?.sedes.length!>1&&<div className="flex flex-wrap items-center justify-end gap-3 mb-6"><label className="text-sm" htmlFor="gerencia-sede">Sede de trabajo</label><select id="gerencia-sede" disabled={cambiando} className="rounded-lg border px-3 py-2 text-sm" value={sessionStorage.getItem('serna-sede')||''} onChange={e=>void abrir(tab,e.target.value)}>{perfiles.find(p=>p.rol===rol)?.sedes.map(s=><option key={s.id} value={s.id}>{s.nombre}</option>)}</select></div>}
         {cambioError&&<p role="alert">{cambioError}</p>}
         {rol === 'gerencia' && <div hidden={tab!=='gerencia'}><GerenciaPage seleccionarSede={async s=>{if(sessionStorage.getItem('serna-sede')!==s)await entrar('gerencia',s)}} /></div>}
         <Suspense fallback={<p role="status" className="text-sm text-slate-500">Cargando…</p>}><div key={sessionStorage.getItem('serna-sede')}>
         {tab === 'mantenimiento' && <MantenimientoPage />}
-        {tab === 'agenda' && <AgendaPage />}
+        {tab === 'agenda' && (rol==='gerencia'?<EquipoPage/>:<AgendaPage />)}
         {tab === 'pagos' && <PagosPage />}
         {tab === 'asistencias' && <AsistenciasPage />}
         {tab === 'personal' && <PersonalPage sedeInicial={sessionStorage.getItem('serna-sede')||''} />}

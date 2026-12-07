@@ -72,6 +72,18 @@ def crear_agente(payload:Agente,db=Depends(get_soporte_db)):
         return {'id':ident}
     except IntegrityError:
         db.rollback();raise HTTPException(409,'Ese correo ya tiene un perfil de call center.')
+@router.get('/equipo')
+def estadisticas_equipo(desde:date,hasta:date,db=Depends(get_soporte_db),rol=Depends(require_role_access)):
+    if rol!='gerencia':raise HTTPException(403,'Solo Gerencia puede consultar el equipo.')
+    if hasta<desde or (hasta-desde).days>62:raise HTTPException(422,'Consulta un periodo de hasta 63 días.')
+    # Cuenta creación, no fecha de cita: reprogramar no atribuye una agenda nueva.
+    filtro=(citas.c.created_at>=datetime.combine(desde,time.min,COL),citas.c.created_at<datetime.combine(hasta+timedelta(days=1),time.min,COL))
+    rows=db.execute(select(citas.c.agente_id,citas.c.estado,func.count().label('cantidad')).where(*filtro).group_by(citas.c.agente_id,citas.c.estado)).mappings().all()
+    equipo=[]
+    for a in db.execute(select(agentes).order_by(agentes.c.nombre)).mappings():
+        estados={r['estado']:r['cantidad'] for r in rows if r['agente_id']==a['id']}
+        equipo.append({**dict(a),'total':sum(estados.values()),'estados':estados})
+    return {'asesores':equipo}
 @router.get('')
 def listar(desde:date,hasta:date,sede=Depends(require_sede),offset:int=Query(0,ge=0),db=Depends(get_soporte_db),dia:date|None=None):
     if hasta<desde or (hasta-desde).days>62:raise HTTPException(422,'Consulta un periodo de hasta 63 días.')

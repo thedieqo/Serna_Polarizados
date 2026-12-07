@@ -89,3 +89,16 @@ class AgendaTests(TestCase):
   Datos(nombre='Cliente',telefono='3001234567',vehiculo='Vehículo nuevo')
   for extra in [{'email':'incorrecto'},{'documento':'1.234'},{'vehiculo':''}]:
    with self.assertRaises(ValidationError):Datos(**(dict(nombre='Cliente',telefono='3001234567',vehiculo='Nuevo')|extra))
+
+ def test_equipo_global_por_creacion_y_acceso(self):
+  from datetime import datetime, timezone
+  from sqlalchemy import update
+  from app.api.v1.agenda import estadisticas_equipo
+  crear(self.payload,'el-carmen',self.identity,self.db)
+  self.db.execute(update(citas).values(created_at=datetime(2026,11,30,23,0,tzinfo=timezone.utc)));self.db.commit()
+  self.assertEqual(sum(a['total'] for a in estadisticas_equipo(date(2026,12,1),date(2026,12,31),self.db,'gerencia')['asesores']),0)
+  self.db.execute(update(citas).values(created_at=datetime(2026,12,2,12,0,tzinfo=timezone.utc),sede='cali'));self.db.commit()
+  resultado=estadisticas_equipo(date(2026,12,1),date(2026,12,31),self.db,'gerencia')['asesores']
+  self.assertEqual(next(a for a in resultado if a['id']=='prueba-1')['total'],1)
+  self.assertEqual(next(a for a in resultado if a['id']=='real')['total'],0)
+  with self.assertRaises(HTTPException):estadisticas_equipo(date(2026,12,1),date(2026,12,31),self.db,'call_center')
