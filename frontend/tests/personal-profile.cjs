@@ -11,7 +11,7 @@ const {JSDOM}=require('jsdom');const assert=require('node:assert/strict');const 
  w.document.querySelector('.personal-abrir').click();await wait();await wait();
  assert.equal(lists,1,'Opening a profile does not reload the list');assert.equal(photos,0,'Inline preview avoids separate downloads');assert.equal(details,0,'Manager profile opens with data already authorized in the list');
  async function fill(el,value){Object.getOwnPropertyDescriptor(w.HTMLInputElement.prototype,'value').set.call(el,value);el.dispatchEvent(new w.Event('input',{bubbles:true}));await wait()}
- const correo=w.document.querySelector('.personal-correo input[type=email]');assert(correo);assert(!correo.readOnly);assert(!correo.closest('details'));
+ const correo=w.document.querySelector('.personal-correo input[type=email]');assert(correo);assert(!correo.readOnly);assert(w.document.querySelector('.personal-resumen'));const editor=correo.closest('details');assert(editor);assert(!editor.open);assert.equal(editor.querySelector('summary').textContent,'Editar información');editor.open=true;
  const nombres=[...w.document.querySelectorAll('label')].find(l=>l.textContent==='Nombres').querySelector('input');
  await fill(nombres,'Nombre sin guardar');await fill(correo,'real@example.test');
  w.api.put=async(url,data)=>{writes.push({url,data});Object.assign(person,{email:data.email,revision:person.revision+1});return {data:person}};
