@@ -1,1 +1,34 @@
 .trabajo {color:#dce4f5}.trabajo-hero{border:1px solid #334d78;border-radius:22px;padding:32px;background:radial-gradient(ellipse at top right,#214b87 0,transparent 65%),#111b30}.trabajo-eyebrow{font-size:11px;letter-spacing:.18em;color:#91b8fa}.trabajo-hero h2{font-size:30px;font-weight:700;margin:12px 0}.trabajo p{color:#aebbd1;line-height:1.65;margin:8px 0 16px}.trabajo-card{background:#192132;border:1px solid #303b50;border-radius:18px;padding:24px}.trabajo-card h3{font-size:18px;font-weight:650;margin-bottom:12px}.trabajo-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}.trabajo-stats strong{display:block;font-size:30px;color:#bbd2ff;margin:12px 0}.trabajo small{display:block;color:#aab8ce;font-size:12px}.trabajo label{display:block;font-size:14px}.trabajo input:not([type=checkbox]),.trabajo select{display:block;background:#0c1321;color:#e6edfa;border:1px solid #40506a;border-radius:10px;padding:12px;margin-top:8px;width:100%}.trabajo input:focus,.trabajo select:focus{outline:2px solid #709fff;outline-offset:2px}.trabajo button{transition:background .2s}.trabajo button:disabled{opacity:.5;cursor:not-allowed}.trabajo-primary{background:#2863df;color:white;padding:14px 22px;border-radius:10px;font-weight:600}.trabajo-primary:hover{background:#3674f4}.trabajo-search{display:flex;align-items:end;gap:12px}.trabajo-search label{flex:1}.trabajo-options{display:flex;flex-wrap:wrap;gap:12px;margin-top:20px}.trabajo-options button{padding:16px;text-align:left;border:1px solid #43516a;border-radius:12px}.trabajo-options button[aria-pressed=true]{border-color:#80aaff;background:#243e69}.trabajo-glasses{display:grid;grid-template-columns:repeat(2,1fr);gap:14px;margin-top:20px;min-width:0}.trabajo-glass{border:1px solid #39455b;padding:18px;border-radius:14px;background:#111a2a}.trabajo-glass.selected{border-color:#85aaff;background:#1a2c48}.trabajo-check{display:flex!important;align-items:center;gap:12px;cursor:pointer}.trabajo-check input{width:22px;height:22px;accent-color:#3978f5}.trabajo-check span{margin-left:auto;font-size:13px;color:#a3c0f8}.trabajo-glass p{font-size:12px;margin:12px 0}.trabajo-cut{display:flex;flex-wrap:wrap;gap:12px}.trabajo-cut label{flex:1;min-width:130px}.trabajo-confirm{margin-top:24px;padding-top:20px;border-top:1px solid #3b4860;display:flex;align-items:center;justify-content:space-between;gap:16px}.trabajo-confirm strong{display:block;font-size:24px;color:#c6d9ff}.trabajo-success{padding:18px;border-radius:12px;background:#153d34;color:#a2eed5!important;border:1px solid #32705c}@media(max-width:640px){.trabajo-stats,.trabajo-glasses{grid-template-columns:1fr}.trabajo-search,.trabajo-confirm{align-items:stretch;flex-direction:column}.trabajo-card{padding:18px}.trabajo-hero{padding:24px}.trabajo-stats strong{font-size:26px}}
+
+/* Orden de servicio: prioridad al vehículo y al trabajo realizado. */
+.trabajo{max-width:1000px;margin:0 auto;padding:24px 0 48px;color:#e5e9f3}
+.trabajo-hero{background:none;border:0;padding:8px 0 16px;text-align:center}
+.trabajo-hero h2{font-size:30px;letter-spacing:-.035em;margin:0}
+.trabajo-hero p{margin:8px 0 0}
+.trabajo-card{background:#171e2c;border:1px solid transparent;border-radius:24px;padding:28px}
+.trabajo-card h3{margin-bottom:16px}
+.trabajo input:not([type=checkbox]),.trabajo select{background:#101622;border-color:#303c50;border-radius:14px;min-height:48px;font-size:16px}
+.trabajo-primary{border-radius:16px;min-height:48px;background:#adc1fc;color:#101a30}
+.trabajo-primary:hover{background:#c0cfff}
+.trabajo button:focus-visible,.trabajo summary:focus-visible{outline:2px solid #adc1fc;outline-offset:4px;border-radius:14px}
+.trabajo-options button{border-radius:16px;background:#1c2535;border-color:transparent;flex:1;min-width:180px;min-height:64px}
+.trabajo-options button[aria-pressed=true]{background:#26334a;border-color:#91acf0}
+.trabajo-order-heading{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-bottom:24px}
+.trabajo-order-heading h3{font-size:28px;margin:4px 0 0;letter-spacing:.035em}
+.trabajo-badge{font-size:13px;background:#253246;color:#c5d6f7;padding:7px 12px;border-radius:30px}
+.trabajo h4{font-size:18px;font-weight:600}
+.trabajo-glass{background:#101722;border-color:#283346;border-radius:20px;padding:20px;min-width:0}
+.trabajo-glass.selected{background:#1a263b;border-color:#8099cf}
+.trabajo-check{min-height:44px}.trabajo-check input{flex-shrink:0}
+.trabajo-check span{font-size:12px;color:#aacbbd}
+.trabajo-cut{display:grid;grid-template-columns:1fr}
+.trabajo-cut label{min-width:0}
+.trabajo-confirm{border-color:#2c374a}
+.trabajo-confirm strong{font-size:22px;margin-top:5px}
+.trabajo-notice{font-size:13px}
+.trabajo-history summary{cursor:pointer;min-height:44px;align-content:center;font-weight:600}
+.trabajo-history .trabajo-stats{margin-top:20px}
+.trabajo-stats .trabajo-card{padding:16px;background:#111824;border-radius:16px}
+.trabajo-stats strong{font-size:22px;margin:8px 0}
+.trabajo [role=alert]{color:#ffc0c0;background:#3c232c;padding:16px;border-radius:16px}
+@media(max-width:640px){.trabajo{padding:16px 0 32px}.trabajo-card{padding:20px}.trabajo-hero h2{font-size:26px}.trabajo-confirm button{width:100%}.trabajo-glasses{gap:12px}.trabajo-options{flex-direction:column}.trabajo-order-heading{gap:8px}.trabajo-badge{white-space:nowrap}}

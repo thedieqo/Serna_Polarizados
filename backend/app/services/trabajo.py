@@ -54,14 +54,14 @@ def opciones(desglose):
 
 def buscar(db, placa):
     normal = ''.join(placa.upper().split())
-    q = select(instalaciones.c.id, instalaciones.c.fecha, instalaciones.c.desglose_precios, vehiculos.c.placa).join(vehiculos, instalaciones.c.vehiculo_id == vehiculos.c.id).where(func.replace(func.upper(vehiculos.c.placa), ' ', '') == normal,instalaciones.c.estado!='anulado').order_by(instalaciones.c.id.desc()).limit(30)
+    q = select(instalaciones.c.id, instalaciones.c.fecha, instalaciones.c.estado, instalaciones.c.desglose_precios, vehiculos.c.placa).join(vehiculos, instalaciones.c.vehiculo_id == vehiculos.c.id).where(func.replace(func.upper(vehiculos.c.placa), ' ', '') == normal,instalaciones.c.estado!='anulado').order_by(instalaciones.c.id.desc()).limit(30)
     materiales=[{'sku':r['sku'],'tecnologia_id':r['tecnologia_id'],'opacidad':r['opacidad_id'],'material':r['material']} for r in db.execute(select(inventario).order_by(inventario.c.sku)).mappings()]
     resultados = []
     for row in db.execute(q).mappings():
         slots = opciones(row['desglose_precios'])
         if not slots: continue  # Histórico anterior al cambio: nunca descontar por segunda vez.
         hechos = set(db.execute(select(realizados.c.slot).where(realizados.c.instalacion_id == row['id'])).scalars())
-        resultados.append({'id':row['id'], 'placa':row['placa'], 'fecha':row['fecha'],
+        resultados.append({'id':row['id'], 'placa':row['placa'], 'fecha':row['fecha'], 'estado':row['estado'],
                            'orden_servicio':bool(row['desglose_precios'].get('orden_servicio')), 'piezas':[dict(p) for p in db.execute(select(material_piezas)).mappings()], 'materiales':materiales if row['desglose_precios'].get('orden_servicio') else [], 'vidrios':[v | {'realizado':v['slot'] in hechos} for v in slots]})
     return resultados
 
