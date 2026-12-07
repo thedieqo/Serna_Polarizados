@@ -49,3 +49,18 @@ class PanelSedeTests(GerenciaTests):
    self.assertEqual(self.c.get('/api/v1/sede/resumen',headers=self.h|{'X-Rol':role}).status_code,403)
   self.assertEqual(self.c.get('/api/v1/sede/resumen',headers=self.h|{'X-Sede':'inventada'}).status_code,400)
   self.assertEqual(self.c.get(self.base+'/sedes/el-carmen/direccion',headers=self.h|{'X-Rol':'administrador'}).status_code,403)
+ def test_checklist_compartido_sin_ampliar_permisos_de_sede(self):
+  admin=self.h|{'X-Rol':'administrador'}
+  r=self.c.post('/api/v1/checklist',headers=admin,json={'titulo':'Revisar pedido de material','categoria':'gerencia'})
+  self.assertEqual(r.status_code,200,r.text);p=r.json()
+  self.assertEqual(self.c.get('/api/v1/checklist/conteos',headers=self.h).json()['el-carmen'],1)
+  self.assertEqual(self.c.get('/api/v1/checklist/conteos',headers=admin).status_code,403)
+  self.assertEqual(self.c.get('/api/v1/checklist',headers=admin|{'X-Sede':'mirolindo'}).json()['registros'],[])
+  url='/api/v1/checklist/'+p['id'];body={'completado':True,'revision':1}
+  self.assertEqual(self.c.put(url,headers=admin|{'X-Sede':'mirolindo'},json=body).status_code,404)
+  self.assertEqual(self.c.put(url,headers=self.h,json=body).status_code,200)
+  self.assertEqual(self.c.put(url,headers=admin,json=body).status_code,409)
+  self.assertEqual(self.c.get('/api/v1/checklist/conteos',headers=self.h).json(),{})
+  for role in ['instalador','propietario','call_center']:
+   self.assertEqual(self.c.get('/api/v1/checklist',headers=self.h|{'X-Rol':role}).status_code,403)
+  self.assertEqual(self.c.get('/api/v1/sede/garantias',headers=admin).status_code,403)

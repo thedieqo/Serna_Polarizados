@@ -15,6 +15,10 @@ def sedes_perfil(email, rol, settings):
 
 
 def puede_usar_ruta(rol, metodo, ruta):
+    if ruta == '/api/v1/checklist/conteos':
+        return rol=='gerencia' and metodo=='GET'
+    if ruta == '/api/v1/checklist' or ruta.startswith('/api/v1/checklist/'):
+        return rol in ('gerencia','administrador') and metodo in ('GET','POST','PUT')
     if ruta == '/api/v1/agenda/agentes':
         return rol=='gerencia' or (metodo=='GET' and rol=='call_center')
     if ruta == '/api/v1/agenda' or ruta.startswith('/api/v1/agenda/'):

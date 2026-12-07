@@ -38,7 +38,7 @@ def pendientes(offset:int=Query(0,ge=0),completados:bool=False,sede=Depends(requ
 class Pendiente(BaseModel):
  model_config=ConfigDict(extra='forbid',str_strip_whitespace=True)
  titulo:str=Field(min_length=3,max_length=150)
- categoria:Literal['contrato','luz','agua','internet','otro']
+ categoria:Literal['contrato','luz','agua','internet','otro','gerencia','administrador']
  vencimiento:date
 
 @router.post('/pendientes',dependencies=[Depends(require_write_access)])

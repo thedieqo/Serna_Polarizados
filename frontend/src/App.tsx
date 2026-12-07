@@ -1,4 +1,5 @@
 import './pages/propietario.css'
+import PendientesPage from './pages/PendientesPage'
 import EquipoPage from './pages/EquipoPage'
 import AgendaPage from './pages/AgendaPage'
 import ConfirmarRecepcion from './components/ConfirmarRecepcion'
@@ -24,9 +25,10 @@ const AsistenciasPage=lazy(()=>import('./pages/PagosPage').then(m=>({default:m.A
 
 const MantenimientoPage=lazy(()=>import('./pages/MantenimientoPage'))
 
-type Tab = 'mantenimiento' | 'pagos' | 'asistencias' | 'agenda' | 'recepciones' | 'personal' | 'gerencia' | 'nueva' | 'registro' | 'inventario' | 'ventas' | 'mi-trabajo' | 'instaladores' | 'mensajes'
+type Tab = 'pendientes' | 'mantenimiento' | 'pagos' | 'asistencias' | 'agenda' | 'recepciones' | 'personal' | 'gerencia' | 'nueva' | 'registro' | 'inventario' | 'ventas' | 'mi-trabajo' | 'instaladores' | 'mensajes'
 
 const navItems: Array<{ id: Tab; label: string }> = [
+  {id:'pendientes',label:'Pendientes'},
   {id:'mantenimiento',label:'Mantenimiento'},
   {id:'agenda',label:'Agenda'},
   {id:'asistencias',label:'Asistencia'},
@@ -57,7 +59,7 @@ function Workspace() {
   const [activeTab, setActiveTab] = useNavigation('tab','gerencia')
   const { loading, authorized, email, signOut, rol, entrar, perfiles } = useAuth()
 
-  const permitidas = rol === 'mantenimiento' ? ['mantenimiento'] : rol === 'call_center' ? ['agenda'] : rol === 'propietario' ? ['ventas','pagos'] : rol === 'instalador' ? ['mi-trabajo'] : rol === 'administrador' ? ['recepciones','agenda','nueva','registro','inventario','personal','asistencias'] : ['gerencia','agenda','mensajes']
+  const permitidas = rol === 'mantenimiento' ? ['mantenimiento'] : rol === 'call_center' ? ['agenda'] : rol === 'propietario' ? ['ventas','pagos'] : rol === 'instalador' ? ['mi-trabajo'] : rol === 'administrador' ? ['recepciones','agenda','nueva','registro','inventario','personal','asistencias','pendientes'] : ['gerencia','agenda','mensajes']
   useEffect(()=>{if(new URLSearchParams(window.location.search).has('abrir_agenda')&&['call_center','administrador','gerencia'].includes(rol||'')){setActiveTab('agenda');history.replaceState(null,'',window.location.pathname)}},[])
   const tab = permitidas.includes(activeTab) ? activeTab : permitidas[0]
 
@@ -121,6 +123,7 @@ function Workspace() {
         {cambioError&&<p role="alert">{cambioError}</p>}
         {rol === 'gerencia' && <div hidden={tab!=='gerencia'}><GerenciaPage seleccionarSede={async s=>{if(sessionStorage.getItem('serna-sede')!==s)await entrar('gerencia',s)}} /></div>}
         <Suspense fallback={<p role="status" className="text-sm text-slate-500">Cargando…</p>}><div key={sessionStorage.getItem('serna-sede')}>
+        {tab === 'pendientes' && <PendientesPage/>}
         {tab === 'mantenimiento' && <MantenimientoPage />}
         {tab === 'agenda' && (rol==='gerencia'?<EquipoPage/>:<AgendaPage />)}
         {tab === 'pagos' && <PagosPage />}
