@@ -156,3 +156,15 @@ class PersonalTests(GerenciaTests):
   self.assertIn('foto_mini',own);self.assertNotIn('datos',own)
   self.assertNotIn('archivos',own);self.assertNotIn('faltantes',own)
   self.assertEqual(self.c.get(self.url+'/empleados',headers=h|{'X-Sede':'cali'}).status_code,403)
+ def test_gerencia_cambia_correo_instalador_activo_con_historial(self):
+  self.payload['perfil']='instalador';p=self.activar(self.perfil())
+  data=self.payload|{'nombre':p['nombre'],'email':'nuevo@example.test','revision':p['revision'],'motivo':'Corregir correo del empleado'}
+  with patch('app.services.personal.cambiar_correo_instalador') as sync:
+   r=self.c.put(self.base+'/empleados/'+p['id'],headers=self.h,json=data)
+   self.assertEqual(r.status_code,200,r.text);sync.assert_called_once()
+  self.assertTrue(r.json()['activo']);self.assertEqual(r.json()['email'],'nuevo@example.test')
+  with Session(self.bind) as db:
+   evento=db.execute(select(actividad).where(actividad.c.accion=='modificado')).mappings().one()
+   self.assertEqual(evento['antes']['email'],self.payload['email']);self.assertEqual(evento['despues']['email'],'nuevo@example.test')
+  data.update(revision=r.json()['revision'],sede='mirolindo')
+  self.assertEqual(self.c.put(self.base+'/empleados/'+p['id'],headers=self.h,json=data).status_code,409)

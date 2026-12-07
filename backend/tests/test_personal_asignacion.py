@@ -28,3 +28,22 @@ class AsignacionTests(TestCase):
     sincronizar_instalador(db,p,'a',False,'gerencia@example.test')
     self.assertFalse(db.execute(select(tablas['origen'])).mappings().one()['activo'])
   engine.dispose()
+
+class CambioCorreoTests(TestCase):
+ def test_preserva_identidad_y_acceso_sin_crear_cuentas(self):
+  from app.services.personal import cambiar_correo_instalador
+  from fastapi import HTTPException
+  engine=create_engine('sqlite://')
+  with engine.connect() as c:
+   c.execute(text("ATTACH DATABASE ':memory:' AS sede"))
+   meta=MetaData();t=trabajadores.to_metadata(meta,schema='sede');audit=trabajador_auditoria.to_metadata(meta,schema='sede');meta.create_all(c);c.commit()
+   with Session(c) as db,patch('app.services.personal.SEDES',{'a':{'schema':'sede'}}):
+    db.execute(insert(t).values(id='original',nombre='Instalador',email='antes@example.test',activo=True,aprobado_por='gerencia'))
+    cambiar_correo_instalador(db,'antes@example.test','nuevo@example.test','gerencia')
+    row=db.execute(select(t)).mappings().one()
+    self.assertEqual(row['id'],'original');self.assertTrue(row['activo']);self.assertEqual(row['email'],'nuevo@example.test')
+    self.assertEqual(db.execute(select(audit.c.accion)).scalar_one(),'correo_actualizado')
+    cambiar_correo_instalador(db,'sin-cuenta@example.test','otro@example.test','gerencia')
+    self.assertEqual(len(db.execute(select(t)).all()),1)
+    with self.assertRaises(HTTPException):cambiar_correo_instalador(db,'otro@example.test','nuevo@example.test','gerencia')
+  engine.dispose()

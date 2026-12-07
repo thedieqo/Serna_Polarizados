@@ -98,12 +98,14 @@ def editar(ident:UUID,payload:Edicion,identity=Depends(require_gerencia),db=Depe
  antes=obtener(db,ident,payload.revision)
  from app.api.v1.personal import ficha
  f=ficha(db,ident)
- administrativo_misma_sede=antes['perfil'] in ('administrador','auxiliar_administrativo') and payload.perfil==antes['perfil'] and payload.sede==antes['sede']
- if f['estado']=='activo' and not administrativo_misma_sede and any(getattr(payload,k)!=antes[k] for k in ('email','perfil','sede')):
-  raise HTTPException(409,detail='Desactiva primero para cambiar correo o cargo. Para cambiar de sede utiliza Traslados.')
+ if f['estado']=='activo' and any(getattr(payload,k)!=antes[k] for k in ('perfil','sede')):
+  raise HTTPException(409,detail='Desactiva primero para cambiar el cargo. Para cambiar de sede utiliza Traslados.')
  if f['estado']=='activo' and payload.nombre!=antes['nombre']:
   raise HTTPException(409,detail='Actualiza el nombre desde la ficha del empleado.')
  validar_correo_compartido(db,payload,ident)
+ if payload.email!=antes['email'] and antes['perfil'] in ('instalador','instalador_ppf'):
+  from app.services.personal import cambiar_correo_instalador
+  cambiar_correo_instalador(db,antes['email'],payload.email,identity.email)
  datos=payload.model_dump(exclude={'revision','motivo'});despues=antes|datos|{'revision':antes['revision']+1}
  try:
   db.execute(update(equipo).where(equipo.c.id==str(ident)).values(**datos,revision=despues['revision'],updated_at=datetime.now(timezone.utc)))

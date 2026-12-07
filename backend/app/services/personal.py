@@ -23,3 +23,19 @@ def sincronizar_instalador(db,persona,sede,activo,actor):
   elif activar:
    ident=str(uuid4());db.execute(insert(t).values(id=ident,nombre=persona['nombre'],email=persona['email'],activo=True,aprobado_por=actor))
    db.execute(insert(audit).values(trabajador_id=ident,actor=actor,accion='personal_trasladado'))
+
+
+def cambiar_correo_instalador(db,anterior,nuevo,actor):
+ from fastapi import HTTPException
+ tablas=[]
+ for config in SEDES.values():
+  meta=MetaData();t=trabajadores.to_metadata(meta,schema=config['schema'])
+  audit=trabajador_auditoria.to_metadata(meta,schema=config['schema'])
+  filas=db.execute(select(t).where(t.c.email.in_([anterior,nuevo])).with_for_update()).mappings().all()
+  if any(r['email']==nuevo for r in filas):
+   raise HTTPException(409,'El nuevo correo ya pertenece a una cuenta de instalador.')
+  tablas.extend((t,audit,r) for r in filas if r['email']==anterior)
+ # Keep worker IDs, assignments and previous work; do not create new permissions.
+ for t,audit,r in tablas:
+  db.execute(update(t).where(t.c.id==r['id']).values(email=nuevo))
+  db.execute(insert(audit).values(trabajador_id=r['id'],actor=actor,accion='correo_actualizado'))
