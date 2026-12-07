@@ -56,7 +56,7 @@ function Workspace() {
   const [activeTab, setActiveTab] = useNavigation('tab','gerencia')
   const { loading, authorized, email, signOut, rol, entrar, perfiles } = useAuth()
 
-  const permitidas = rol === 'mantenimiento' ? ['mantenimiento'] : rol === 'call_center' ? ['agenda'] : rol === 'propietario' ? ['ventas','pagos'] : rol === 'instalador' ? ['mi-trabajo'] : rol === 'administrador' ? ['recepciones','agenda','nueva','registro','inventario','personal','asistencias'] : ['gerencia']
+  const permitidas = rol === 'mantenimiento' ? ['mantenimiento'] : rol === 'call_center' ? ['agenda'] : rol === 'propietario' ? ['ventas','pagos'] : rol === 'instalador' ? ['mi-trabajo'] : rol === 'administrador' ? ['recepciones','agenda','nueva','registro','inventario','personal','asistencias'] : ['gerencia','agenda','mensajes']
   useEffect(()=>{if(new URLSearchParams(window.location.search).has('abrir_agenda')&&['call_center','administrador','gerencia'].includes(rol||'')){setActiveTab('agenda');history.replaceState(null,'',window.location.pathname)}},[])
   const tab = permitidas.includes(activeTab) ? activeTab : permitidas[0]
 
@@ -94,7 +94,7 @@ function Workspace() {
         </div>
       </header>
 
-      {rol!=='gerencia'&&<nav className="bg-white border-b border-slate-200 sticky top-0 z-10">
+      <nav className="bg-white border-b border-slate-200 sticky top-0 z-10">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex overflow-x-auto space-x-1 sm:space-x-2">
             {navItems.filter(item => permitidas.includes(item.id)).map((item) => (
@@ -108,12 +108,12 @@ function Workspace() {
                     : 'border-transparent text-slate-600 hover:text-slate-900 hover:border-slate-300'
                 }`}
               >
-                {rol==='propietario'&&item.id==='ventas'?'Resumen':item.label}
+                {rol==='propietario'&&item.id==='ventas'?'Resumen':rol==='gerencia'&&item.id==='gerencia'?'Sedes':item.label}
               </button>
             ))}
           </div>
         </div>
-      </nav>}
+      </nav>
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
         {(!['propietario','mantenimiento'].includes(rol||'')&&(rol!=='gerencia'||tab==='agenda'))&&perfiles.find(p=>p.rol===rol)?.sedes.length!>1&&<div className="flex flex-wrap items-center justify-end gap-3 mb-6"><label className="text-sm" htmlFor="gerencia-sede">Sede de trabajo</label><select id="gerencia-sede" disabled={cambiando} className="rounded-lg border px-3 py-2 text-sm" value={sessionStorage.getItem('serna-sede')||''} onChange={e=>void abrir(tab,e.target.value)}>{perfiles.find(p=>p.rol===rol)?.sedes.map(s=><option key={s.id} value={s.id}>{s.nombre}</option>)}</select></div>}
