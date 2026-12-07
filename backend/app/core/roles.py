@@ -1,6 +1,6 @@
 """Perfiles autorizados por servidor. Cuenta temporal explícita para pruebas."""
 from app.core.sedes import SEDES, permitidas
-ROLES = ('gerencia','propietario','administrador','instalador','call_center')
+ROLES = ('gerencia','propietario','administrador','instalador','call_center','mantenimiento')
 CUENTA_PRUEBAS = 'diegonangumaw@gmail.com'
 
 def roles_permitidos(email, settings):
@@ -10,7 +10,7 @@ def roles_permitidos(email, settings):
 
 def sedes_perfil(email, rol, settings):
     if rol not in roles_permitidos(email, settings): return []
-    if rol in ('gerencia','propietario','call_center'): return list(SEDES)
+    if rol in ('gerencia','propietario','call_center','mantenimiento'): return list(SEDES)
     return permitidas(email, settings)
 
 

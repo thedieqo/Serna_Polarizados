@@ -20,9 +20,12 @@ const PropietarioPage=lazy(()=>import('./pages/PropietarioPage'))
 const PagosPage=lazy(()=>import('./pages/PagosPage'))
 const AsistenciasPage=lazy(()=>import('./pages/PagosPage').then(m=>({default:m.AsistenciasPage})))
 
-type Tab = 'pagos' | 'asistencias' | 'agenda' | 'recepciones' | 'personal' | 'gerencia' | 'nueva' | 'registro' | 'inventario' | 'ventas' | 'mi-trabajo' | 'instaladores' | 'mensajes'
+const MantenimientoPage=lazy(()=>import('./pages/MantenimientoPage'))
+
+type Tab = 'mantenimiento' | 'pagos' | 'asistencias' | 'agenda' | 'recepciones' | 'personal' | 'gerencia' | 'nueva' | 'registro' | 'inventario' | 'ventas' | 'mi-trabajo' | 'instaladores' | 'mensajes'
 
 const navItems: Array<{ id: Tab; label: string }> = [
+  {id:'mantenimiento',label:'Mantenimiento'},
   {id:'agenda',label:'Agenda'},
   {id:'asistencias',label:'Asistencia'},
   {id:'recepciones',label:'Recepciones QR'},
@@ -52,7 +55,7 @@ function Workspace() {
   const [activeTab, setActiveTab] = useNavigation('tab','gerencia')
   const { loading, authorized, email, signOut, rol, entrar, perfiles } = useAuth()
 
-  const permitidas = rol === 'call_center' ? ['agenda'] : rol === 'propietario' ? ['ventas','pagos'] : rol === 'instalador' ? ['mi-trabajo'] : rol === 'administrador' ? ['recepciones','agenda','nueva','registro','inventario','personal','asistencias'] : ['gerencia','agenda','pagos','asistencias','mensajes']
+  const permitidas = rol === 'mantenimiento' ? ['mantenimiento'] : rol === 'call_center' ? ['agenda'] : rol === 'propietario' ? ['ventas','pagos'] : rol === 'instalador' ? ['mi-trabajo'] : rol === 'administrador' ? ['recepciones','agenda','nueva','registro','inventario','personal','asistencias'] : ['gerencia','agenda','pagos','asistencias','mensajes']
   useEffect(()=>{if(new URLSearchParams(window.location.search).has('abrir_agenda')&&['call_center','administrador','gerencia'].includes(rol||'')){setActiveTab('agenda');history.replaceState(null,'',window.location.pathname)}},[])
   const tab = permitidas.includes(activeTab) ? activeTab : permitidas[0]
 
@@ -73,11 +76,11 @@ function Workspace() {
               <img src="/serna-logo.jpg" alt="Logotipo Serna Polarizados" className="h-10 w-10 rounded-lg object-contain shrink-0" />
               <div>
                 <h1 className="text-xl sm:text-2xl font-bold text-slate-900">Serna Polarizados</h1>
-                <p className="text-xs sm:text-sm text-slate-500">{rol==='propietario'?'Soy Serna · Todas las sedes':`${sedes.find(s => s.id === sessionStorage.getItem('serna-sede'))?.nombre} · ${rol}`}</p>
+                <p className="text-xs sm:text-sm text-slate-500">{rol==='mantenimiento'?'Mantenimiento · Espacio privado':rol==='propietario'?'Soy Serna · Todas las sedes':`${sedes.find(s => s.id === sessionStorage.getItem('serna-sede'))?.nombre} · ${rol}`}</p>
               </div>
             </div>
             <div className="flex items-center gap-3">
-              <span className="text-xs text-slate-600">{email}</span>{rol!=='gerencia'&&<button className="text-xs text-blue-700" onClick={abrirSoporte}>Contacta a Gerencia</button>}
+              <span className="text-xs text-slate-600">{email}</span>{!['gerencia','mantenimiento'].includes(rol||'')&&<button className="text-xs text-blue-700" onClick={abrirSoporte}>Contacta a Gerencia</button>}
               <button
                 type="button"
                 onClick={() => void signOut()}
@@ -111,10 +114,11 @@ function Workspace() {
       </nav>
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
-        {(rol!=='propietario'&&(rol!=='gerencia'||tab==='agenda'))&&perfiles.find(p=>p.rol===rol)?.sedes.length!>1&&<div className="flex flex-wrap items-center justify-end gap-3 mb-6"><label className="text-sm" htmlFor="gerencia-sede">Sede de trabajo</label><select id="gerencia-sede" disabled={cambiando} className="rounded-lg border px-3 py-2 text-sm" value={sessionStorage.getItem('serna-sede')||''} onChange={e=>void abrir(tab,e.target.value)}>{perfiles.find(p=>p.rol===rol)?.sedes.map(s=><option key={s.id} value={s.id}>{s.nombre}</option>)}</select></div>}
+        {(!['propietario','mantenimiento'].includes(rol||'')&&(rol!=='gerencia'||tab==='agenda'))&&perfiles.find(p=>p.rol===rol)?.sedes.length!>1&&<div className="flex flex-wrap items-center justify-end gap-3 mb-6"><label className="text-sm" htmlFor="gerencia-sede">Sede de trabajo</label><select id="gerencia-sede" disabled={cambiando} className="rounded-lg border px-3 py-2 text-sm" value={sessionStorage.getItem('serna-sede')||''} onChange={e=>void abrir(tab,e.target.value)}>{perfiles.find(p=>p.rol===rol)?.sedes.map(s=><option key={s.id} value={s.id}>{s.nombre}</option>)}</select></div>}
         {cambioError&&<p role="alert">{cambioError}</p>}
         {rol === 'gerencia' && <div hidden={tab!=='gerencia'}><GerenciaPage seleccionarSede={async s=>{if(sessionStorage.getItem('serna-sede')!==s)await entrar('gerencia',s)}} /></div>}
         <Suspense fallback={<p role="status" className="text-sm text-slate-500">Cargando…</p>}><div key={sessionStorage.getItem('serna-sede')}>
+        {tab === 'mantenimiento' && <MantenimientoPage />}
         {tab === 'agenda' && <AgendaPage />}
         {tab === 'pagos' && <PagosPage />}
         {tab === 'asistencias' && <AsistenciasPage />}

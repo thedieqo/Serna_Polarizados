@@ -83,3 +83,6 @@ app.include_router(finanzas.router, prefix="/api/v1", dependencies=protegido)
 
 from app.api.v1 import pagos
 app.include_router(pagos.router, prefix="/api/v1", dependencies=protegido)
+
+from app.api.v1 import mantenimiento
+app.include_router(mantenimiento.router,prefix="/api/v1")
