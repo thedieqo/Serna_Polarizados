@@ -47,7 +47,8 @@ def buscar(placa: str = Query(min_length=3,max_length=20), identity=Depends(get_
         if v.get('garantia'):
             v['vidrios']=[g for g in v['vidrios'] if g.get('instalador_id',v['garantia'].get('instalador_id'))==persona['id']]
             if not v['vidrios']:continue
-        visibles.append(v)
+        v['vidrios']=[g for g in v['vidrios'] if not g.get('asignado_id') or g['asignado_id']==persona['id']]
+        if v['vidrios']:visibles.append(v)
     return {'instalaciones':visibles}
 
 @router.post('/mi-trabajo/confirmar', dependencies=[Depends(require_write_access)])

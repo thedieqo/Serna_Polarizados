@@ -2,6 +2,7 @@ export interface CatalogoItem {
   id: string;
   label: string;
   paneles?: string[];
+  vidrios?: string[];
 }
 
 export interface TarifaTecnologia {

@@ -103,8 +103,17 @@ class RecepcionTests(TestCase):
    self.assertFalse(puede_usar_ruta(rol,'POST',ruta))
 
  def test_qr_completa_formulario_y_queda_en_proceso_sin_pago(self):
+  from app.db.gerencia_tables import metadata as central,equipo
+  from app.db.personal_tables import fichas
+  from app.db.registro_tables import trabajadores
+  central.create_all(self.engine)
+  worker=str(uuid4());person=str(uuid4())
+  self.db.execute(insert(trabajadores).values(id=worker,nombre='Nuevo',email='nuevo@example.test',activo=True,aprobado_por='gerencia'))
+  self.db.execute(insert(equipo).values(id=person,nombre='Nuevo',email='nuevo@example.test',perfil='instalador',sede='el-carmen',activo=True))
+  self.db.execute(insert(fichas).values(empleado_id=person,estado='activo',datos={'capacidades':['Panorámicos']}));self.db.commit()
   recibir(Recepcion(**self.datos),self.db)
   p=self.payload().model_copy(update={'iniciar_proceso':True,'pagos':[], 'detalles':RegistroInstalacionCreate(**_payload()).detalles[:1]})
+  p.detalles[0].instalador_id=worker
   # Validar también la entrada pública del formulario administrativo.
   p=RegistroInstalacionCreate.model_validate(p.model_dump())
   r=guardar_registro(self.db,p,sede='el-carmen')

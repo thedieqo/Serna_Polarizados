@@ -116,7 +116,7 @@ export default function InstalacionForm({ onCancel, recepcion }: { onCancel?: ()
             panel: null,
             tecnologia_id: data.tecnologias[0]?.id || '',
             opacidad_id: data.opacidades[0]?.id || '',
-            instalador_id: data.instaladores[0]?.id || '',
+            instalador_id: '',
           },
         ])
       } else {
@@ -137,7 +137,6 @@ export default function InstalacionForm({ onCancel, recepcion }: { onCancel?: ()
       catalogos.vidrios.length &&
       catalogos.tecnologias.length &&
       catalogos.opacidades.length &&
-      catalogos.instaladores.length &&
       catalogos.tipos_factura.length,
   )
   const campoDeshabilitado = !catalogosListos || loadingPreview || guardando
@@ -152,9 +151,14 @@ export default function InstalacionForm({ onCancel, recepcion }: { onCancel?: ()
 
   const updateDetalle = (indice: number, patch: Partial<DetalleVidrioInput>) => {
     setDetalles((prev) =>
-      prev.map((detalle, i) => (i === indice ? { ...detalle, ...patch } : detalle)),
+      prev.map((detalle, i) => (i === indice ? { ...detalle, ...patch, ...(patch.vidrio_id ? {instalador_id: ''} : {}) } : detalle)),
     )
     limpiarResumen()
+  }
+
+  const actualizarInstaladores = async () => {
+    try { const data=await instalacionesService.getCatalogos();setCatalogos(data);limpiarResumen() }
+    catch(e){setError(getErrorMessage(e))}
   }
 
   const agregarDetalle = () => {
@@ -165,7 +169,7 @@ export default function InstalacionForm({ onCancel, recepcion }: { onCancel?: ()
         panel: null,
         tecnologia_id: catalogos?.tecnologias[0]?.id || '',
         opacidad_id: catalogos?.opacidades[0]?.id || '',
-        instalador_id: catalogos?.instaladores[0]?.id || '',
+        instalador_id: '',
       },
     ])
     limpiarResumen()
@@ -417,7 +421,7 @@ export default function InstalacionForm({ onCancel, recepcion }: { onCancel?: ()
 
         <section className="border-t border-gray-200 pt-6">
           <div className="flex items-center justify-between gap-3 mb-3">
-            <h4 className="text-sm font-semibold text-gray-900">Partes e instaladores</h4>
+            <h4 className="text-sm font-semibold text-gray-900">Partes e instaladores</h4><button type="button" className="instaladores-actualizar" disabled={loadingPreview||guardando} onClick={()=>void actualizarInstaladores()}>Actualizar instaladores</button>
             <button
               type="button"
               onClick={agregarDetalle}
@@ -494,15 +498,15 @@ export default function InstalacionForm({ onCancel, recepcion }: { onCancel?: ()
                   </select>
 
                   <div className="flex gap-2">
-                    <select
+                    <select onFocus={()=>void actualizarInstaladores()}
                       required
                       disabled={campoDeshabilitado}
                       value={detalle.instalador_id}
                       onChange={(e) => updateDetalle(indice, { instalador_id: e.target.value })}
                       className="flex-1 rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 sm:text-sm px-3 py-2 border disabled:bg-gray-100"
                     >
-                      <option value="">Instalador</option>
-                      {catalogos?.instaladores.map((instalador) => (
+                      <option value="">Seleccionar instalador</option>
+                      {catalogos?.instaladores.filter(i=>i.vidrios?.includes(detalle.vidrio_id)).map((instalador) => (
                         <option key={instalador.id} value={instalador.id}>{instalador.label}</option>
                       ))}
                     </select>

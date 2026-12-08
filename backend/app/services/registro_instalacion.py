@@ -150,21 +150,21 @@ def _zonas(detalles: list[DetalleVidrioInput]) -> list[dict[str, str | None]]:
     ]
 
 
-def _asignaciones(detalles: list[DetalleVidrioInput]) -> list[dict[str, str | None]]:
+def _asignaciones(detalles: list[DetalleVidrioInput], nombres=None) -> list[dict[str, str | None]]:
     return [
         {
             "vidrio": label_for("vidrios", detalle.vidrio_id),
             "panel": detalle.panel.title() if detalle.panel else None,
-            "instalador": label_for("instaladores", detalle.instalador_id),
+            "instalador": label_for("instaladores", detalle.instalador_id, nombres),
         }
         for detalle in detalles
     ]
 
 
 def _insert_instalacion(
-    db: Session, payload: RegistroInstalacionCreate, vehiculo_id: int, referido=None
+    db: Session, payload: RegistroInstalacionCreate, vehiculo_id: int, referido=None, nombres=None
 ) -> tuple[int, dict]:
-    desglose = desglose_registro(payload)
+    desglose = desglose_registro(payload, nombres)
     desglose['ejecucion_version'] = 1
     desglose['flujo_proceso'] = payload.iniciar_proceso
     desglose['revision_pagos'] = 0
@@ -178,7 +178,7 @@ def _insert_instalacion(
         "tipo_servicio": "ambos" if any(d.pelicula_seguridad for d in payload.detalles) else "polarizado",
         "opacidad": None,
         "zonas": _zonas(payload.detalles),
-        "asignaciones_instaladores": _asignaciones(payload.detalles),
+        "asignaciones_instaladores": _asignaciones(payload.detalles, nombres),
         "retiro_material_anterior": payload.retiro_material_anterior,
         "observaciones": payload.observaciones,
         "estado": "en_proceso" if payload.iniciar_proceso else payload.estado,
@@ -246,7 +246,9 @@ def guardar_registro(
 ) -> RegistroInstalacionResult:
     if payload.fecha is None:
         payload = payload.model_copy(update={'fecha': datetime.now(BOGOTA)})
-    cobro = desglose_registro(payload)['cobro']
+    from app.services.asignacion import validar
+    nombres = validar(db,sede,payload.detalles,persistir=True) if sede else None
+    cobro = desglose_registro(payload, nombres)['cobro']
     if cobro['total_cop'] is None or (cobro['saldo_cop'] != 0 and not payload.iniciar_proceso):
         raise RegistroConflictError('PAGO_INCOMPLETO', 'Registra el pago completo del valor final antes de guardar')
     try:
@@ -269,7 +271,7 @@ def guardar_registro(
                 raise RegistroConflictError('REFERIDO_NO_DISPONIBLE', referido['motivo'])
         cliente_id, cliente_reutilizado = _resolve_cliente(db, payload)
         vehiculo_id, vehiculo_reutilizado = _resolve_vehiculo(db, payload, cliente_id)
-        instalacion_id, desglose = _insert_instalacion(db, payload, vehiculo_id, referido)
+        instalacion_id, desglose = _insert_instalacion(db, payload, vehiculo_id, referido, nombres)
         detalles_guardados = _insert_detalles(db, instalacion_id, payload.detalles)
         if recepcion:
             desglose['recepcion_cliente'] = recepcion['datos']

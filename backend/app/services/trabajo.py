@@ -49,7 +49,7 @@ def opciones(desglose):
         for key, label, tarifa, opcional in partes:
             resultado.append({'slot':f'{i}:{key}', 'vidrio':label,'tipo':tipo, 'sku':sku,
                 'tecnologia_id':d['tecnologia_id'], 'opacidad':d['opacidad_id'], 'material':material,
-                'valor_cop':tarifa,'opcional':opcional})
+                'valor_cop':tarifa,'opcional':opcional, 'asignado_id':d.get('instalador_id') if len(d.get('instalador_id',''))==36 else None})
     return resultado
 
 
@@ -97,6 +97,7 @@ def confirmar(db, email, solicitud):
             raise TrabajoError('Uno de los vidrios ya fue confirmado o no pertenece a esta instalación. Actualiza la búsqueda.')
         hechos.add(corte.slot)
         slot = slots[corte.slot]
+        if slot.get('asignado_id') and slot['asignado_id']!=persona['id']:raise TrabajoError('Este vidrio está asignado a otro instalador.')
         if garantia and slot.get('instalador_id',persona['id'])!=persona['id']:raise TrabajoError('Este vidrio está asignado a otro instalador.')
         if slot.get('material_pendiente'):
             material=db.execute(select(inventario).where(inventario.c.sku==corte.material_sku)).mappings().first()

@@ -41,8 +41,9 @@ router = APIRouter(prefix="/instalaciones", tags=["Instalaciones"])
 
 
 @router.get("/catalogos", response_model=CatalogosResponse)
-def read_catalogos():
-    return catalogos_response()
+def read_catalogos(db: Session = Depends(get_db), sede: str = Depends(require_sede)):
+    from app.services.asignacion import disponibles
+    return dict(catalogos_response(), instaladores=disponibles(db,sede))
 
 
 @router.get("/schema-status", response_model=SchemaStatusResponse)
@@ -51,8 +52,10 @@ def read_schema_status():
 
 
 @router.post("/preview", response_model=RegistroInstalacionPreview)
-def preview_registro(payload: RegistroInstalacionCreate, db: Session = Depends(get_db)):
-    preview = build_preview(payload)
+def preview_registro(payload: RegistroInstalacionCreate, db: Session = Depends(get_db), sede: str = Depends(require_sede)):
+    from app.services.asignacion import validar
+    nombres=validar(db,sede,payload.detalles) if isinstance(sede,str) else None
+    preview = build_preview(payload,nombres)
     estado = get_schema_status()
     preview.guardado_habilitado = estado["save_enabled"]
     preview.motivos = list(estado["reasons"])

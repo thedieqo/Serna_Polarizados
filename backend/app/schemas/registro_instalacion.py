@@ -24,6 +24,7 @@ class InputModel(BaseModel):
 class CatalogoItem(BaseModel):
     id: str
     label: str
+    vidrios: list[str] = Field(default_factory=list)
     paneles: list[str] = Field(default_factory=list)
 
 
@@ -188,7 +189,9 @@ class DetalleVidrioInput(InputModel):
     @classmethod
     def validate_instalador(cls, value: str) -> str:
         if value not in INSTALADOR_IDS:
-            raise ValueError("Instalador no soportado")
+            from uuid import UUID
+            try: UUID(value)
+            except ValueError: raise ValueError("Instalador no soportado")
         return value
 
     @model_validator(mode="after")
@@ -305,16 +308,16 @@ def cobro_registro(payload):
     return cobro
 
 
-def desglose_registro(payload: RegistroInstalacionCreate) -> dict:
+def desglose_registro(payload: RegistroInstalacionCreate, nombres=None) -> dict:
     desglose = calcular_desglose(payload.detalles)
     desglose['cobro'] = cobro_registro(payload)
     desglose['total_cop'] = desglose['cobro']['total_cop']
-    desglose['mano_obra'] = liquidar_instaladores(payload.detalles)
+    desglose['mano_obra'] = liquidar_instaladores(payload.detalles, nombres)
     desglose['garantia'] = None if payload.recepcion_id else garantia_instalacion(payload.fecha, payload.detalles)
     return desglose
 
 
-def build_preview(payload: RegistroInstalacionCreate) -> RegistroInstalacionPreview:
+def build_preview(payload: RegistroInstalacionCreate, nombres=None) -> RegistroInstalacionPreview:
     return RegistroInstalacionPreview(
         cliente={
             "documento": payload.cliente.documento,
@@ -342,10 +345,10 @@ def build_preview(payload: RegistroInstalacionCreate) -> RegistroInstalacionPrev
                 panel=item.panel.title() if item.panel else None,
                 tecnologia=label_for("tecnologias", item.tecnologia_id) + (" + película de seguridad" if item.pelicula_seguridad else ""),
                 opacidad=label_for("opacidades", item.opacidad_id),
-                instalador=label_for("instaladores", item.instalador_id),
+                instalador=label_for("instaladores", item.instalador_id, nombres),
             )
             for item in payload.detalles
         ],
-        desglose=desglose_registro(payload),
+        desglose=desglose_registro(payload, nombres),
         motivos=["GUARDADO_PENDIENTE_DE_ESQUEMA_Y_AUTENTICACION"],
     )

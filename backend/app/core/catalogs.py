@@ -65,5 +65,6 @@ def catalogos_response() -> dict:
     }
 
 
-def label_for(catalogo: str, item_id: str) -> str:
+def label_for(catalogo: str, item_id: str, nombres=None) -> str:
+    if catalogo == "instaladores" and nombres and item_id in nombres:return nombres[item_id]
     return _LABELS[catalogo][item_id]

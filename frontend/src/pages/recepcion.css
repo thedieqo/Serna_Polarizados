@@ -4,3 +4,18 @@
 .caja-totales{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:24px}.caja-totales article{margin:0}.caja-totales strong{font-size:24px}.caja form label{display:grid;gap:8px}.caja form>p,.caja form>h3{width:100%}.caja [role=alert]{color:#ffc1c1}@media(max-width:640px){.caja-totales{grid-template-columns:1fr 1fr}.caja-totales strong{font-size:20px}}
 
 .acceso-administrador input{width:100%;max-width:32rem}.acceso-administrador form{display:flex;align-items:end;gap:1rem;flex-wrap:wrap}.acceso-administrador label{flex:1;min-width:15rem}
+/* Secondary branch settings stay quiet until explicitly opened. */
+.sede-acceso{margin:0 auto 2rem;max-width:42rem;text-align:center}
+.sede-acceso .sede-acceso-trigger{background:transparent;border:0;color:#a4afc2;font-size:.875rem;padding:.5rem .75rem;border-radius:12px;cursor:pointer}
+.sede-acceso-trigger span{display:inline-block;margin-left:.65rem;color:#8796b0}
+.sede-acceso .sede-acceso-trigger:hover{color:#eef1f7;background:#171f2d}
+.sede-acceso-editor{text-align:left;margin-top:1rem;padding:1.25rem;background:#161e2c;border-radius:20px}
+.sede-acceso-editor label{display:block;font-size:.8rem;color:#a4afc2;margin-bottom:.65rem}
+.sede-acceso-editor>div{display:flex;gap:.65rem;align-items:center;flex-wrap:wrap}
+.sede-acceso-editor input{flex:1;min-width:13rem;width:100%;border:1px solid #334155;border-radius:12px;padding:.8rem;background:#0d1420;color:#eef1f7;font:inherit}
+.sede-acceso-editor button{padding:.8rem 1rem;border:0;border-radius:12px;background:#253249;color:#eef1f7;font:inherit;font-size:.875rem;cursor:pointer}
+.sede-acceso button:focus-visible,.sede-acceso input:focus-visible{outline:2px solid #a5b8fc;outline-offset:3px}
+.sede-acceso button:disabled{opacity:.5;cursor:default}.sede-acceso p{font-size:.85rem;color:#a4afc2}
+@media(max-width:540px){.sede-acceso-editor input{flex-basis:100%}.sede-acceso{margin-bottom:1.5rem}}
+
+.instaladores-actualizar{background:transparent;border:0;color:#a4afc2;font-size:.8rem;padding:.4rem 0;cursor:pointer}.instaladores-actualizar:hover{color:#eef1f7}
