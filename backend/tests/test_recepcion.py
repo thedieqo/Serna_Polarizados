@@ -81,8 +81,7 @@ class RecepcionTests(TestCase):
   recibir(Recepcion(**self.datos),self.db)
   result=guardar_registro(self.db,self.payload(),sede='el-carmen')
   self.db.execute(insert(trabajadores).values(id='uno',nombre='Instalador Prueba',email='uno@example.com',activo=True,aprobado_por='gerencia'));self.db.commit()
-  orden=buscar(self.db,'VGP76G')[0]
-  self.assertTrue(orden['orden_servicio']);self.assertTrue(orden['materiales'])
+  self.assertEqual(buscar(self.db,'VGP76G'),[])  # Administración aún debe definir el trabajo.
   antes=self.db.scalar(select(inventario.c.disponible_cm).where(inventario.c.sku=='ultra_hd:20:polarizado'))
   c=Confirmacion(id=uuid4(),instalacion_id=result.instalacion_id,vidrios=[dict(slot='0:unico',metros='2.25',material_sku='ultra_hd:20:polarizado')])
   confirmar(self.db,'uno@example.com',c);self.db.commit()

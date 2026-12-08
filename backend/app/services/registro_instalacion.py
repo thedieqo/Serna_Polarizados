@@ -247,6 +247,7 @@ def guardar_registro(
             if not recepcion or recepcion['instalacion_id'] is not None:
                 raise RegistroConflictError('RECEPCION_NO_DISPONIBLE','La recepción ya fue registrada o no pertenece a esta sede')
             original = recepcion['datos']
+            if original.get('tipo')=='garantia':raise RegistroConflictError('RECEPCION_GARANTIA','Asigna esta solicitud desde el formulario de garantías.')
             soportados = {'Polarizado High definition','Película High definition','Polarizado Ultra Hd','Película Ultra Hd','Polarizado Color Stable 3M','Película Color Stable 3M','Polarizado Ceramic IR 3M','Película Ceramic IR 3M'}
             if (payload.cliente.nombre != original['nombre'] or payload.cliente.documento != original['documento'] or not _same(payload.cliente.email, original['email']) or not _same(payload.cliente.telefono, original.get('telefono')) or (payload.cliente.contacto is not None and not _same(payload.cliente.contacto, original.get('telefono'))) or bool(payload.vehiculo.descripcion) or payload.vehiculo.placa != original['placa'] or payload.vehiculo.marca != original['vehiculo']):
                 raise RegistroConflictError('DATOS_CLIENTE','Los datos enviados por el cliente deben conservarse')

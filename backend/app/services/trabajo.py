@@ -26,6 +26,7 @@ def trabajador(db, email, bloquear=False):
 def opciones(desglose):
     if not desglose or desglose.get('ejecucion_version') != 1:
         return []
+    if desglose.get('orden_garantia'):return desglose['orden_garantia']['vidrios']
     if desglose.get('orden_servicio'):
         productos=desglose.get('recepcion_cliente',{}).get('productos',[])
         if not any(p.startswith(('Polarizado ','Película ')) for p in productos):return []
@@ -54,15 +55,16 @@ def opciones(desglose):
 
 def buscar(db, placa):
     normal = ''.join(placa.upper().split())
-    q = select(instalaciones.c.id, instalaciones.c.fecha, instalaciones.c.estado, instalaciones.c.desglose_precios, vehiculos.c.placa).join(vehiculos, instalaciones.c.vehiculo_id == vehiculos.c.id).where(func.replace(func.upper(vehiculos.c.placa), ' ', '') == normal,instalaciones.c.estado!='anulado').order_by(instalaciones.c.id.desc()).limit(30)
+    q = select(instalaciones.c.id, instalaciones.c.fecha, instalaciones.c.estado, instalaciones.c.desglose_precios, vehiculos.c.placa).join(vehiculos, instalaciones.c.vehiculo_id == vehiculos.c.id).where(func.replace(func.upper(vehiculos.c.placa), ' ', '') == normal,instalaciones.c.estado=='en_proceso').order_by(instalaciones.c.id.desc()).limit(30)
     materiales=[{'sku':r['sku'],'tecnologia_id':r['tecnologia_id'],'opacidad':r['opacidad_id'],'material':r['material']} for r in db.execute(select(inventario).order_by(inventario.c.sku)).mappings()]
     resultados = []
     for row in db.execute(q).mappings():
+        if (row['desglose_precios'] or {}).get('orden_servicio'):continue
         slots = opciones(row['desglose_precios'])
         if not slots: continue  # Histórico anterior al cambio: nunca descontar por segunda vez.
         hechos = set(db.execute(select(realizados.c.slot).where(realizados.c.instalacion_id == row['id'])).scalars())
         resultados.append({'id':row['id'], 'placa':row['placa'], 'fecha':row['fecha'], 'estado':row['estado'],
-                           'orden_servicio':bool(row['desglose_precios'].get('orden_servicio')), 'piezas':[dict(p) for p in db.execute(select(material_piezas)).mappings()], 'materiales':materiales if row['desglose_precios'].get('orden_servicio') else [], 'vidrios':[v | {'realizado':v['slot'] in hechos} for v in slots]})
+                           'garantia':row['desglose_precios'].get('orden_garantia'), 'orden_servicio':bool(row['desglose_precios'].get('orden_servicio')), 'piezas':[dict(p) for p in db.execute(select(material_piezas)).mappings()], 'materiales':materiales if row['desglose_precios'].get('orden_servicio') else [], 'vidrios':[v | {'realizado':v['slot'] in hechos} for v in slots]})
     return resultados
 
 
@@ -82,6 +84,8 @@ def confirmar(db, email, solicitud):
     venta = db.execute(select(instalaciones).where(instalaciones.c.id == solicitud.instalacion_id).with_for_update()).mappings().first()
     if not venta: raise TrabajoError('La instalación no existe en esta sede.')
     if venta['estado'] == 'anulado': raise TrabajoError('Esta instalación está anulada.')
+    garantia=(venta['desglose_precios'] or {}).get('orden_garantia')
+    if garantia and garantia['instalador_id']!=persona['id']:raise TrabajoError('Esta garantía está asignada a otro instalador.')
     slots = {v['slot']:v for v in opciones(venta['desglose_precios'])}
     if not slots: raise TrabajoError('Este registro es anterior al nuevo control de trabajo; no puede descontarse nuevamente.')
     hechos = set(db.execute(select(realizados.c.slot).where(realizados.c.instalacion_id == venta['id'])).scalars())
@@ -102,6 +106,7 @@ def confirmar(db, email, solicitud):
         if corte.tipo_parabrisas != 'normal' and slot['tipo'] != 'parabrisas':
             raise TrabajoError('La categoría camión/buseta solo se aplica al parabrisas delantero.')
         tarifa = 35000 if corte.tipo_parabrisas != 'normal' else slot['valor_cop']
+        if garantia and not garantia['remunerada']:tarifa=0
         label = slot['vidrio'] + (f' · {corte.tipo_parabrisas}' if corte.tipo_parabrisas != 'normal' else '')
         cm = int(corte.metros * 100)
         if corte.pieza_id:

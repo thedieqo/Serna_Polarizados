@@ -86,3 +86,66 @@ def confirmar_valor(ident:UUID,payload:ConfirmarValor,sede=Depends(require_sede)
   return guardar_registro(db,registro,sede=sede)
  except RegistroConflictError as e:raise HTTPException(409,e.message)
  except ValueError as e:raise HTTPException(422,str(e))
+
+class SolicitudGarantia(BaseModel):
+ model_config=ConfigDict(extra='forbid',str_strip_whitespace=True)
+ id:UUID
+ sede:str
+ nombre:str=Field(min_length=3,max_length=120)
+ telefono:str=Field(pattern=r'^[0-9]{7,15}$')
+ placa:str=Field(pattern=r'^[A-Z0-9]{6}$')
+ vidrio:str=Field(min_length=3,max_length=120)
+ motivo:Literal['instalacion','material']
+ descripcion:str=Field(default='',max_length=1000)
+
+@router.post('/garantia/publica',status_code=201)
+def recibir_garantia(payload:SolicitudGarantia,db=Depends(get_soporte_db)):
+ if payload.sede not in SEDES:raise HTTPException(422,'Sede no válida')
+ datos=payload.model_dump(mode='json');datos.pop('id');datos['tipo']='garantia'
+ try:
+  db.execute(insert(recepciones).values(id=str(payload.id),sede=payload.sede,datos=datos));db.commit()
+ except IntegrityError:
+  db.rollback()
+  if db.scalar(select(recepciones.c.datos).where(recepciones.c.id==str(payload.id)))!=datos:raise HTTPException(409,'El envío cambió.')
+ return {'recibido':True}
+
+@router.get('/garantia/opciones',dependencies=[Depends(require_role_access),Depends(require_admin_identity)])
+def opciones_garantia(placa:str=Query(min_length=3,max_length=20),sede=Depends(require_sede),db=Depends(get_db)):
+ from app.db.registro_tables import instalaciones,vehiculos,trabajadores
+ from app.services.trabajo import opciones
+ filas=db.execute(select(instalaciones).join(vehiculos,instalaciones.c.vehiculo_id==vehiculos.c.id).where(vehiculos.c.placa==placa.upper(),instalaciones.c.estado!='anulado').order_by(instalaciones.c.id.desc()).limit(30)).mappings()
+ return {'instalaciones':[{'id':r['id'],'vidrios':opciones(r['desglose_precios'])} for r in filas if not (r['desglose_precios'] or {}).get('orden_garantia')],
+ 'instaladores':[dict(r) for r in db.execute(select(trabajadores.c.id,trabajadores.c.nombre,trabajadores.c.activo)).mappings()]}
+
+class AsignarGarantia(BaseModel):
+ model_config=ConfigDict(extra='forbid')
+ instalacion_id:int=Field(gt=0)
+ slot:str=Field(max_length=80)
+ instalador_id:UUID
+ responsable_original:UUID
+ motivo:Literal['instalacion','material']
+
+@router.post('/{ident}/garantia',dependencies=[Depends(require_role_access),Depends(require_admin_identity),Depends(require_write_access)])
+def asignar_garantia(ident:UUID,payload:AsignarGarantia,sede=Depends(require_sede),identity=Depends(require_admin_identity),db=Depends(get_db)):
+ from sqlalchemy import update
+ from app.db.registro_tables import instalaciones,vehiculos,trabajadores,vidrios_realizados,confirmaciones_trabajo
+ from app.services.trabajo import opciones
+ r=db.execute(select(recepciones).where(recepciones.c.id==str(ident),recepciones.c.sede==sede).with_for_update()).mappings().first()
+ if not r or r['datos'].get('tipo')!='garantia':raise HTTPException(404,'Garantía no encontrada')
+ if r['instalacion_id']:return {'id':r['instalacion_id']}
+ original=db.execute(select(instalaciones).join(vehiculos,vehiculos.c.id==instalaciones.c.vehiculo_id).where(instalaciones.c.id==payload.instalacion_id,vehiculos.c.placa==r['datos']['placa'],instalaciones.c.estado!='anulado')).mappings().first()
+ if not original:raise HTTPException(422,'Selecciona la instalación original de esta placa.')
+ vidrio=next((v for v in opciones(original['desglose_precios']) if v['slot']==payload.slot),None)
+ if not vidrio or vidrio.get('material_pendiente'):raise HTTPException(422,'La instalación original debe tener el vidrio y material definidos.')
+ ejecutor=db.execute(select(trabajadores).where(trabajadores.c.id==str(payload.instalador_id),trabajadores.c.activo.is_(True))).mappings().first()
+ responsable=db.execute(select(trabajadores).where(trabajadores.c.id==str(payload.responsable_original))).mappings().first()
+ if not ejecutor or not responsable:raise HTTPException(422,'Selecciona instaladores registrados; quien repara debe estar activo.')
+ real=db.scalar(select(confirmaciones_trabajo.c.trabajador_id).join(vidrios_realizados,vidrios_realizados.c.confirmacion_id==confirmaciones_trabajo.c.id).where(vidrios_realizados.c.instalacion_id==original['id'],vidrios_realizados.c.slot==payload.slot))
+ if real and real!=responsable['id']:raise HTTPException(422,'El responsable original no coincide con la orden registrada.')
+ paga=payload.motivo=='material' or ejecutor['id']!=responsable['id']
+ vidrio=dict(vidrio,opcional=False)
+ garantia={'original_id':original['id'],'responsable_original':responsable['id'],'instalador_id':ejecutor['id'],'motivo':payload.motivo,'remunerada':paga,'autorizado_por':identity,'solicitud':r['datos'],'vidrios':[vidrio]}
+ d={'ejecucion_version':1,'flujo_proceso':True,'orden_garantia':garantia,'mano_obra':[],'cobro':{'total_cop':0,'pagado_cop':0,'saldo_cop':0,'pagos':[],'comision_admin_cop':0}}
+ nuevo=db.execute(insert(instalaciones).values(vehiculo_id=original['vehiculo_id'],tipo_servicio=original['tipo_servicio'],zonas=original['zonas'],asignaciones_instaladores=[{'vidrio':vidrio['vidrio'],'instalador':ejecutor['nombre']}],retiro_material_anterior=True,estado='en_proceso',desglose_precios=d,precio_total_cop=0,moneda='COP',observaciones='Garantía')).inserted_primary_key[0]
+ db.execute(update(recepciones).where(recepciones.c.id==str(ident)).values(instalacion_id=nuevo));db.commit()
+ return {'id':nuevo}

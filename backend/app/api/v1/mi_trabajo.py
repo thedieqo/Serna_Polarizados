@@ -41,7 +41,7 @@ def mi_trabajo(identity=Depends(get_current_identity), db=Depends(get_db)):
 def buscar(placa: str = Query(min_length=3,max_length=20), identity=Depends(get_current_identity), db=Depends(get_db)):
     if not trabajo.trabajador(db, identity.email):
         raise HTTPException(403, detail='Gerencia debe aprobar tu cuenta en esta sede.')
-    return {'instalaciones':trabajo.buscar(db, placa)}
+    return {'instalaciones':[v for v in trabajo.buscar(db, placa) if not v.get('garantia') or v['garantia']['instalador_id']==trabajo.trabajador(db,identity.email)['id']]}
 
 @router.post('/mi-trabajo/confirmar', dependencies=[Depends(require_write_access)])
 def confirmar(payload: Confirmacion, identity=Depends(get_current_identity), db=Depends(get_db)):

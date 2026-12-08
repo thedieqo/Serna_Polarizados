@@ -209,7 +209,7 @@ def en_proceso(offset:int=Query(0,ge=0),db:Session=Depends(get_db)):
  completa=and_(tabla_instalaciones.c.estado=='finalizado',tabla_instalaciones.c.desglose_precios['cobro']['saldo_cop'].as_integer()==0)
  q=select(tabla_instalaciones,tabla_vehiculos.c.placa,tabla_clientes.c.nombre).join(tabla_vehiculos,tabla_vehiculos.c.id==tabla_instalaciones.c.vehiculo_id).join(tabla_clientes,tabla_clientes.c.id==tabla_vehiculos.c.cliente_id).where(tabla_instalaciones.c.estado!='anulado',or_(not_(completa),tabla_instalaciones.c.desglose_precios['cobro']['saldo_cop'].as_integer().is_(None))).order_by(tabla_instalaciones.c.fecha.desc(),tabla_instalaciones.c.id.desc()).offset(offset).limit(21)
  filas=db.execute(q).mappings().all()
- return {'hay_mas':len(filas)>20,'registros':[{'id':v['id'],'placa':v['placa'],'nombre':v['nombre'],'cobro':(v['desglose_precios'] or {}).get('cobro',{}),'revision':(v['desglose_precios'] or {}).get('revision_pagos',0),'pendientes':pendientes_orden(db,v)} for v in filas[:20]]}
+ return {'hay_mas':len(filas)>20,'registros':[{'garantia':bool((v['desglose_precios'] or {}).get('orden_garantia')),'id':v['id'],'placa':v['placa'],'nombre':v['nombre'],'cobro':(v['desglose_precios'] or {}).get('cobro',{}),'revision':(v['desglose_precios'] or {}).get('revision_pagos',0),'pendientes':pendientes_orden(db,v)} for v in filas[:20]]}
 
 class PagosOperacion(BaseModel):
  model_config=ConfigDict(extra='forbid')
@@ -222,6 +222,7 @@ def guardar_pago_operacion(ident:int,payload:PagosOperacion,db:Session=Depends(g
  if not v:raise HTTPException(404,'Instalación no encontrada en esta sede.')
  if v['estado'] in ('anulado','finalizado'):raise HTTPException(409,'La instalación ya está cerrada.')
  d=dict(v['desglose_precios'] or {});c=d.get('cobro',{})
+ if d.get('orden_garantia'):raise HTTPException(422,'Una garantía no registra pagos del cliente.')
  if payload.revision!=d.get('revision_pagos',0):raise HTTPException(409,'Los pagos cambiaron. Actualiza antes de continuar.')
  if c.get('total_cop') is None:raise HTTPException(409,'Falta definir el valor de esta instalación.')
  try:nuevo=calcular_cobro(c['subtotal_cop'],c['descuento_cop'],c.get('motivo_descuento'),payload.pagos)

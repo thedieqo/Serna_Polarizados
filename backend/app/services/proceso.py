@@ -11,5 +11,5 @@ def pendientes_orden(db, venta):
   return ['Orden abierta: falta definir su alcance']
  pendientes=[v['vidrio'] for v in opciones(d) if not v['opcional'] and v['slot'] not in hechos]
  pendientes += [x['producto'] for x in d.get('servicios_adicionales',[]) if x.get('estado')!='finalizado']
- if not d.get('plan_vidrios') and not d.get('servicios_adicionales'):pendientes.append('Orden de servicio sin definir')
+ if not d.get('orden_garantia') and not d.get('plan_vidrios') and not d.get('servicios_adicionales'):pendientes.append('Orden de servicio sin definir')
  return pendientes

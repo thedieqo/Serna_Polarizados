@@ -2,7 +2,7 @@ import {useEffect,useState} from 'react'
 import QRCode from 'qrcode'
 import {sedes} from '../lib/sedes'
 import './recepcion.css'
-export type RecepcionCliente={id:string;datos:{nombre:string;documento:string;tipo_documento:string;email:string;telefono?:string|null;vehiculo:string;placa:string;productos:string[];total_cop:number;medios:string[]}}
+export type RecepcionCliente={id:string;datos:{tipo?:string;vidrio?:string;motivo?:string;descripcion?:string;nombre:string;documento:string;tipo_documento:string;email:string;telefono?:string|null;vehiculo:string;placa:string;productos:string[];total_cop:number;medios:string[]}}
 export default function RecepcionesPage(){
  const sede=sessionStorage.getItem('serna-sede')||'el-carmen',url=`${window.location.origin}/registro-cliente?sede=${encodeURIComponent(sede)}`
  const [qr,setQr]=useState(''),[error,setError]=useState(false)

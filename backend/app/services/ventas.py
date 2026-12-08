@@ -30,6 +30,7 @@ def resumen_ventas(db: Session, anio: int, mes: int, corte: str, *, acumulado=Fa
     sin_precio = sin_liquidacion = 0
     for fila in filas:
         desglose = fila.desglose_precios or {}
+        if desglose.get('orden_garantia'):continue
         cobro = desglose.get('cobro') or {}
         mano_obra = desglose.get('mano_obra')
         if fila.precio_total_cop is None:
@@ -52,7 +53,10 @@ def resumen_ventas(db: Session, anio: int, mes: int, corte: str, *, acumulado=Fa
             persona['total_cop'] += item['valor_cop']
             totales['instaladores_cop'] += item['valor_cop']
             persona['trabajos'].append({'codigo': f'SP{fila.id}', 'vidrio': item['vidrio'], 'panel': item['panel'], 'valor_cop': item['valor_cop']})
-        registros.append({'id': fila.id, 'pagos': cobro.get('pagos', []), 'pagado_cop': cobro.get('pagado_cop'), 'saldo_cop': cobro.get('saldo_cop'), 'codigo': f'SP{fila.id}', 'fecha': fila.fecha, 'valor_cop': fila.precio_total_cop, 'administrador_cop': cobro.get('comision_admin_cop')})
+        from app.services.proceso import pendientes_orden
+        cerrada=fila.estado == 'finalizado' and cobro.get('saldo_cop') == 0
+        if cerrada and desglose.get('ejecucion_version')==1:cerrada=not pendientes_orden(db,{'id':fila.id,'desglose_precios':desglose})
+        registros.append({'estado': 'cerrada' if cerrada else 'en_proceso', 'id': fila.id, 'pagos': cobro.get('pagos', []), 'pagado_cop': cobro.get('pagado_cop'), 'saldo_cop': cobro.get('saldo_cop'), 'codigo': f'SP{fila.id}', 'fecha': fila.fecha, 'valor_cop': fila.precio_total_cop, 'administrador_cop': cobro.get('comision_admin_cop')})
     # Nuevos trabajos se liquidan por fecha de confirmación, aunque la venta sea de otro mes.
     q = select(realizados, confirmaciones.c.trabajador_id, trabajadores.c.nombre).select_from(
         realizados.join(confirmaciones, realizados.c.confirmacion_id == confirmaciones.c.id).join(trabajadores, trabajadores.c.id == confirmaciones.c.trabajador_id)
@@ -71,4 +75,4 @@ def resumen_ventas(db: Session, anio: int, mes: int, corte: str, *, acumulado=Fa
         totales['instaladores_cop'] += item['valor_cop']
         persona['trabajos'].append({'codigo':codigo,'vidrio':item['vidrio'],'panel':None,'valor_cop':item['valor_cop']})
     fecha_hasta = min(datetime(anio, mes, hasta).date(), ahora.astimezone(BOGOTA).date()) if acumulado else datetime(anio, mes, hasta).date()
-    return {'actualizado_en': ahora, 'desde': inicio.date(), 'hasta': intervalo[1] if intervalo else fecha_hasta, 'cantidad': len(filas), 'totales': totales, 'instaladores': list(instaladores.values()), 'medios': medios, 'registros': registros, 'sin_precio': sin_precio, 'sin_liquidacion': sin_liquidacion}
+    return {'actualizado_en': ahora, 'desde': inicio.date(), 'hasta': intervalo[1] if intervalo else fecha_hasta, 'cantidad': len(registros), 'totales': totales, 'instaladores': list(instaladores.values()), 'medios': medios, 'registros': registros, 'sin_precio': sin_precio, 'sin_liquidacion': sin_liquidacion}
