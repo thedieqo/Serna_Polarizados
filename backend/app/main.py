@@ -92,3 +92,6 @@ app.include_router(checklist.router,prefix='/api/v1')
 
 from app.api.v1 import materiales
 app.include_router(materiales.router,prefix='/api/v1',dependencies=protegido)
+
+from app.api.v1 import caja
+app.include_router(caja.router,prefix='/api/v1',dependencies=protegido)

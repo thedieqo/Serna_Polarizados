@@ -1,0 +1,7 @@
+from sqlalchemy import MetaData,Table,Column,String,Integer,BigInteger,Date,DateTime,JSON,Boolean,func
+from app.db.registro_tables import metadata
+from app.db.gerencia_tables import metadata as central
+config=Table('caja_apertura',metadata,Column('sede',String,primary_key=True),Column('fecha',Date,nullable=False),Column('efectivo_cop',BigInteger,nullable=False),Column('por',String,nullable=False),Column('revisado_por',String),Column('created_at',DateTime(timezone=True),server_default=func.now()))
+gastos=Table('caja_gastos',metadata,Column('id',String,primary_key=True),Column('sede',String,nullable=False,index=True),Column('fecha',Date,nullable=False),Column('detalle',String(500),nullable=False),Column('medio',String,nullable=False),Column('monto_cop',BigInteger,nullable=False),Column('por',String,nullable=False),Column('created_at',DateTime(timezone=True),server_default=func.now()))
+cierres=Table('caja_cierres',metadata,Column('sede',String,primary_key=True),Column('fecha',Date,primary_key=True),Column('datos',JSON,nullable=False),Column('por',String,nullable=False),Column('created_at',DateTime(timezone=True),server_default=func.now()))
+accesos=Table('sede_acceso_administrador',central,Column('sede',String,primary_key=True),Column('email',String,nullable=False),Column('por',String,nullable=False),Column('revision',Integer,nullable=False,default=1),Column('updated_at',DateTime(timezone=True),server_default=func.now()))

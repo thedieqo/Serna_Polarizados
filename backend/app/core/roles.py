@@ -15,6 +15,8 @@ def sedes_perfil(email, rol, settings):
 
 
 def puede_usar_ruta(rol, metodo, ruta):
+    if ruta=='/api/v1/caja' or ruta.startswith('/api/v1/caja/'):
+        return rol in ('gerencia','administrador')
     if ruta.startswith('/api/v1/instalaciones/operacion/'):
         return rol=='administrador' and metodo in ('GET','PUT')
     if ruta == '/api/v1/checklist/conteos':

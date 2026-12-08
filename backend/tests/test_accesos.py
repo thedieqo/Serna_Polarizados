@@ -11,6 +11,7 @@ class AccesosTests(TestCase):
     def setUp(self):
         cc=patch('app.core.auth.call_center_aprobado',return_value=False);cc.start();self.addCleanup(cc.stop)
         stub=patch('app.core.auth.sedes_administrativas_aprobadas',return_value=[]);stub.start();self.addCleanup(stub.stop)
+        override=patch('app.core.auth.correos_administrador_configurados',return_value={});override.start();self.addCleanup(override.stop)
         self.settings=Settings(ADMIN_EMAILS=CUENTA_PRUEBAS+',admin@example.com')
     def identidad(self,email,verified=True):
         return VerifiedIdentity(email=email,email_verified=verified,subject='test',role='authenticated')

@@ -12,6 +12,7 @@ class PersonalTests(GerenciaTests):
  def setUp(self):
   cc=patch('app.core.auth.call_center_aprobado',return_value=False);cc.start();self.addCleanup(cc.stop)
   super().setUp()
+  config=patch('app.core.auth.correos_administrador_configurados',return_value={});config.start();self.addCleanup(config.stop)
   app.dependency_overrides[get_settings]=lambda:Settings(ADMIN_EMAILS='diegonangumaw@gmail.com,sernapolarizadosibague.1@gmail.com',SUPABASE_URL='https://example.test',SUPABASE_PUBLISHABLE_KEY='qa',REGISTRO_WRITE_ENABLED=True)
   self.url='/api/v1/personal'
  def perfil(self):

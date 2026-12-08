@@ -81,7 +81,7 @@ async def require_admin_identity(
             status_code=status.HTTP_403_FORBIDDEN,
             detail={"code": "CORREO_NO_VERIFICADO", "message": "El correo de la sesión no está verificado"},
         )
-    if not roles_permitidos(identity.email, settings) and not await run_in_threadpool(sedes_administrativas_aprobadas, identity.email):
+    if not roles_permitidos(identity.email, settings) and not await run_in_threadpool(sedes_admin_configuradas, identity.email, settings):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail={"code": "USUARIO_NO_AUTORIZADO", "message": "Esta identidad no está autorizada"},
@@ -139,10 +139,32 @@ def sedes_administrativas_aprobadas(email):
             equipo.c.activo.is_(True),fichas.c.estado=='activo')).scalars())
 
 
+def correos_administrador_configurados():
+    from sqlalchemy import select
+    from app.db.session import engine
+    from app.db.caja_tables import accesos
+    with engine.connect() as conn:
+        return {r.sede:r.email for r in conn.execute(select(accesos.c.sede,accesos.c.email))}
+
+def sedes_admin_configuradas(email,settings):
+    from app.core.roles import CUENTA_PRUEBAS
+    base=set(sedes_perfil(email,'administrador',settings)) | set(sedes_administrativas_aprobadas(email))
+    if email==CUENTA_PRUEBAS:return sorted(base)
+    for sede,correo in correos_administrador_configurados().items():
+        base.discard(sede)
+        if correo==email.strip().lower():base.add(sede)
+    return sorted(base)
+
 def acceso_sede(email, rol, sede, settings):
-    if email.strip().lower() == CORREO_EL_CARMEN and sede != 'el-carmen': return False
+    if rol!='administrador' and email.strip().lower()==CORREO_EL_CARMEN and sede!='el-carmen':return False
     if sede not in SEDES: return False
     if rol == 'call_center' and (sede in sedes_perfil(email,rol,settings) or call_center_aprobado(email)): return True
+    if rol=='administrador':
+        from app.core.roles import CUENTA_PRUEBAS
+        if email.lower()==CUENTA_PRUEBAS:return sede in sedes_perfil(email,rol,settings)
+        configurados=correos_administrador_configurados()
+        if sede in configurados:return configurados[sede]==email.strip().lower()
+        return sede in sedes_perfil(email,rol,settings) or sede in sedes_administrativas_aprobadas(email)
     if rol != 'instalador':
         if sede in sedes_perfil(email, rol, settings): return True
         return rol=='administrador' and sede in sedes_administrativas_aprobadas(email)
@@ -178,9 +200,9 @@ def accesos_identidad(identity, settings):
     if identity.email.lower() != CUENTA_PRUEBAS:
         if call_center_aprobado(identity.email): permisos['call_center']=list(SEDES)
         permisos['instalador'] = sedes_instalador_aprobado(identity.email)
-        permisos['administrador'] = sorted(set(permisos['administrador']) | set(sedes_administrativas_aprobadas(identity.email)))
-    if identity.email.strip().lower() == CORREO_EL_CARMEN:
-        permisos = {rol:[s for s in sedes if s == 'el-carmen'] for rol,sedes in permisos.items()}
+        permisos['administrador'] = sedes_admin_configuradas(identity.email,settings)
+    if identity.email.strip().lower()==CORREO_EL_CARMEN:
+        permisos={rol:sedes if rol=='administrador' else [s for s in sedes if s=='el-carmen'] for rol,sedes in permisos.items()}
     perfiles = [{'rol':rol, 'sedes':[{'id':sede,'nombre':SEDES[sede]['nombre']} for sede in sedes]}
                 for rol, sedes in permisos.items() if sedes]
     return {'email':identity.email, 'perfiles':perfiles,

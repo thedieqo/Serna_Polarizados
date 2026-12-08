@@ -60,6 +60,7 @@ class AuthDependencyTests(TestCase):
     def setUp(self):
         cc=patch('app.core.auth.call_center_aprobado',return_value=False);cc.start();self.addCleanup(cc.stop)
         stub=patch('app.core.auth.sedes_administrativas_aprobadas',return_value=[]);stub.start();self.addCleanup(stub.stop)
+        override=patch('app.core.auth.correos_administrador_configurados',return_value={});override.start();self.addCleanup(override.stop)
         self.settings = configured_settings()
         self.admin = VerifiedIdentity(
             email="admin.1@example.com",
@@ -194,6 +195,7 @@ class SupabaseVerifierTests(TestCase):
     def setUp(self):
         cc=patch('app.core.auth.call_center_aprobado',return_value=False);cc.start();self.addCleanup(cc.stop)
         stub=patch('app.core.auth.sedes_administrativas_aprobadas',return_value=[]);stub.start();self.addCleanup(stub.stop)
+        override=patch('app.core.auth.correos_administrador_configurados',return_value={});override.start();self.addCleanup(override.stop)
         self.settings = configured_settings()
         self.verifier = SupabaseTokenVerifier(self.settings)
         self.private_key = ec.generate_private_key(ec.SECP256R1())

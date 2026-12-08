@@ -85,7 +85,7 @@ def confirmar(db, email, solicitud):
     if not venta: raise TrabajoError('La instalación no existe en esta sede.')
     if venta['estado'] == 'anulado': raise TrabajoError('Esta instalación está anulada.')
     garantia=(venta['desglose_precios'] or {}).get('orden_garantia')
-    if garantia and garantia['instalador_id']!=persona['id']:raise TrabajoError('Esta garantía está asignada a otro instalador.')
+    if garantia and garantia.get('instalador_id') and garantia['instalador_id']!=persona['id']:raise TrabajoError('Esta garantía está asignada a otro instalador.')
     slots = {v['slot']:v for v in opciones(venta['desglose_precios'])}
     if not slots: raise TrabajoError('Este registro es anterior al nuevo control de trabajo; no puede descontarse nuevamente.')
     hechos = set(db.execute(select(realizados.c.slot).where(realizados.c.instalacion_id == venta['id'])).scalars())
@@ -97,6 +97,7 @@ def confirmar(db, email, solicitud):
             raise TrabajoError('Uno de los vidrios ya fue confirmado o no pertenece a esta instalación. Actualiza la búsqueda.')
         hechos.add(corte.slot)
         slot = slots[corte.slot]
+        if garantia and slot.get('instalador_id',persona['id'])!=persona['id']:raise TrabajoError('Este vidrio está asignado a otro instalador.')
         if slot.get('material_pendiente'):
             material=db.execute(select(inventario).where(inventario.c.sku==corte.material_sku)).mappings().first()
             if not material:raise TrabajoError('Selecciona el material y la opacidad utilizados para cada vidrio.')
@@ -106,7 +107,7 @@ def confirmar(db, email, solicitud):
         if corte.tipo_parabrisas != 'normal' and slot['tipo'] != 'parabrisas':
             raise TrabajoError('La categoría camión/buseta solo se aplica al parabrisas delantero.')
         tarifa = 35000 if corte.tipo_parabrisas != 'normal' else slot['valor_cop']
-        if garantia and not garantia['remunerada']:tarifa=0
+        if garantia and not slot.get('remunerada',garantia.get('remunerada',True)):tarifa=0
         label = slot['vidrio'] + (f' · {corte.tipo_parabrisas}' if corte.tipo_parabrisas != 'normal' else '')
         cm = int(corte.metros * 100)
         if corte.pieza_id:
@@ -128,8 +129,23 @@ def confirmar(db, email, solicitud):
             r = db.execute(update(inventario).where(inventario.c.sku == sku, ((inventario.c.disponible_cm.is_(None)) | (inventario.c.disponible_cm >= cm))).values(disponible_cm=inventario.c.disponible_cm-cm))
             if r.rowcount != 1: raise TrabajoError('No hay material suficiente para los metros ingresados. Revisa el corte y el inventario.')
         db.execute(insert(inventario_movimientos).values(sku=sku, instalacion_id=venta['id'], confirmacion_id=str(solicitud.id), cantidad_cm=-cm, motivo=f'Corte confirmado · {persona["nombre"]}'))
+    # Un fijo acompaña a su lateral solo cuando ambos los hace la misma persona.
+    # La orden está bloqueada: también se cubren confirmaciones separadas.
+    ajustes=[]
+    if not garantia:
+        previos=list(db.execute(select(realizados).join(confirmaciones,confirmaciones.c.id==realizados.c.confirmacion_id).where(realizados.c.instalacion_id==venta['id'],confirmaciones.c.trabajador_id==persona['id'])).mappings())
+        propios={r['slot'] for r in previos}|{r['slot'] for r in nuevos}
+        for r in nuevos:
+            lateral=r['slot'].replace(':custodia_',':lateral_')
+            if ':custodia_' in r['slot'] and lateral in propios:r['valor_cop']=0
+        for r in previos:
+            lateral=r['slot'].replace(':custodia_',':lateral_')
+            if ':custodia_' in r['slot'] and lateral in propios and r['valor_cop']:
+                db.execute(update(realizados).where(realizados.c.id==r['id']).values(valor_cop=0))
+                ajustes.append((r['confirmacion_id'],r['vidrio']))
     db.execute(insert(realizados), nuevos)
     desglose = dict(venta['desglose_precios'])
+    desglose['mano_obra']=[dict(m,valor_cop=0) if (m.get('confirmacion_id'),m.get('vidrio')) in ajustes else m for m in desglose.get('mano_obra',[])]
     desglose['mano_obra'] = list(desglose.get('mano_obra', [])) + [
         {'instalador_id':persona['id'],'instalador':persona['nombre'],'vidrio':n['vidrio'],'panel':None,
          'valor_cop':n['valor_cop'],'confirmado_en':ahora.isoformat(),'confirmacion_id':str(solicitud.id)} for n in nuevos]

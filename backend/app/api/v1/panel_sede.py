@@ -64,8 +64,8 @@ def resolver_pendiente(ident:UUID,payload:ResolverPendiente,sede=Depends(require
 
 @router.get('/garantias')
 def garantias(offset:int=Query(0,ge=0),db=Depends(get_db)):
- rows=db.execute(select(instalaciones,vehiculos.c.placa).join(vehiculos,vehiculos.c.id==instalaciones.c.vehiculo_id).where(instalaciones.c.desglose_precios['orden_garantia']['original_id'].as_integer().is_not(None)).order_by(instalaciones.c.fecha.desc(),instalaciones.c.id.desc()).limit(offset+21)).mappings().all()
- nuevas=[{'id':'garantia-'+str(r['id']),'instalacion_id':r['id'],'placa':r['placa'],'motivo':r['desglose_precios']['orden_garantia']['motivo'],'descripcion':r['desglose_precios']['orden_garantia']['solicitud'].get('descripcion',''),'fecha_atencion':r['fecha'],'estado':'cerrada' if r['estado']=='finalizado' else 'en_proceso'} for r in rows if (r['desglose_precios'] or {}).get('orden_garantia')]
+ rows=db.execute(select(instalaciones,vehiculos.c.placa).join(vehiculos,vehiculos.c.id==instalaciones.c.vehiculo_id).where(instalaciones.c.desglose_precios['orden_garantia']['motivo'].as_string().is_not(None)).order_by(instalaciones.c.fecha.desc(),instalaciones.c.id.desc()).limit(offset+21)).mappings().all()
+ nuevas=[{'anterior_software':r['desglose_precios']['orden_garantia'].get('anterior_software',False),'vidrios':[v['vidrio'] for v in r['desglose_precios']['orden_garantia']['vidrios']],'id':'garantia-'+str(r['id']),'instalacion_id':r['id'],'placa':r['placa'],'motivo':r['desglose_precios']['orden_garantia']['motivo'],'descripcion':r['desglose_precios']['orden_garantia']['solicitud'].get('descripcion',''),'fecha_atencion':r['fecha'],'estado':'cerrada' if r['estado']=='finalizado' else 'en_proceso'} for r in rows if (r['desglose_precios'] or {}).get('orden_garantia')]
  q=select(novedades,vehiculos.c.placa).join(instalaciones,novedades.c.instalacion_id==instalaciones.c.id).join(vehiculos,vehiculos.c.id==instalaciones.c.vehiculo_id).order_by(novedades.c.fecha_atencion.desc(),novedades.c.id.desc())
  rows=db.execute(q.limit(offset+21)).mappings().all()
  historial=sorted(nuevas+[dict(r) for r in rows],key=lambda r:r['fecha_atencion'],reverse=True)

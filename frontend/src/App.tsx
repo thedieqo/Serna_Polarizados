@@ -1,3 +1,4 @@
+import CajaPage from './pages/CajaPage'
 import NuevaInstalacionPage from './pages/NuevaInstalacionPage'
 import './pages/propietario.css'
 import PendientesPage from './pages/PendientesPage'
@@ -23,7 +24,7 @@ const PagosPage=lazy(()=>import('./pages/PagosPage'))
 
 const MantenimientoPage=lazy(()=>import('./pages/MantenimientoPage'))
 
-type Tab = 'pendientes' | 'mantenimiento' | 'pagos' | 'agenda' | 'recepciones' | 'personal' | 'gerencia' | 'nueva' | 'registro' | 'inventario' | 'ventas' | 'mi-trabajo' | 'instaladores' | 'mensajes'
+type Tab = 'caja' | 'pendientes' | 'mantenimiento' | 'pagos' | 'agenda' | 'recepciones' | 'personal' | 'gerencia' | 'nueva' | 'registro' | 'inventario' | 'ventas' | 'mi-trabajo' | 'instaladores' | 'mensajes'
 
 const navItems: Array<{ id: Tab; label: string }> = [
   {id:'pendientes',label:'Pendientes'},
@@ -37,6 +38,7 @@ const navItems: Array<{ id: Tab; label: string }> = [
   { id: 'ventas', label: 'Ventas y liquidación' },
   {id:'pagos',label:'Pagos'},
   { id: 'inventario', label: 'Inventario' },
+  {id:'caja',label:'Caja y gastos'},
   { id: 'mensajes', label: 'Mensajes del equipo' },
   { id: 'instaladores', label: 'Instaladores' },
   { id: 'mi-trabajo', label: 'Mi trabajo' },
@@ -53,7 +55,7 @@ function Workspace() {
   const [activeTab, setActiveTab] = useNavigation('tab','gerencia')
   const { loading, authorized, email, signOut, rol, entrar, perfiles } = useAuth()
 
-  const permitidas = rol === 'mantenimiento' ? ['mantenimiento'] : rol === 'call_center' ? ['agenda'] : rol === 'propietario' ? ['ventas','pagos'] : rol === 'instalador' ? ['mi-trabajo'] : rol === 'administrador' ? ['recepciones','nueva','registro','agenda','inventario','pendientes'] : ['gerencia','agenda','mensajes']
+  const permitidas = rol === 'mantenimiento' ? ['mantenimiento'] : rol === 'call_center' ? ['agenda'] : rol === 'propietario' ? ['ventas','pagos'] : rol === 'instalador' ? ['mi-trabajo'] : rol === 'administrador' ? ['recepciones','nueva','registro','agenda','inventario','caja','pendientes'] : ['gerencia','agenda','mensajes']
   useEffect(()=>{if(new URLSearchParams(window.location.search).has('abrir_agenda')&&['call_center','administrador','gerencia'].includes(rol||'')){setActiveTab('agenda');history.replaceState(null,'',window.location.pathname)}},[])
   const tab = permitidas.includes(activeTab) ? activeTab : permitidas[0]
 
@@ -127,6 +129,7 @@ function Workspace() {
         {tab === 'ventas' && <PropietarioPage />}
         {tab === 'registro' && <InstalacionesPage />}
         {tab === 'inventario' && <InventarioPage />}
+        {tab === 'caja' && <CajaPage />}
         {tab === 'mi-trabajo' && <TrabajoPage />}
         {tab === 'mensajes' && <MensajesPage />}
         {tab === 'instaladores' && <InstaladoresPage />}

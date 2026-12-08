@@ -18,7 +18,7 @@ def ingresar(db,p,por):
  for caja in range(1,p.cantidad+1):
   for parte,ancho in enumerate(p.partes,1):
    pid=str(uuid4());largo=None if p.largo_m is None else int(p.largo_m*100)
-   db.execute(insert(piezas).values(id=pid,ingreso_id=ident,sku=sku,caja=caja,parte=parte,ancho_mm=int(ancho*1000),inicial_cm=largo,saldo_cm=largo,estado='exhibido' if p.abierto else 'bodega',revision=1))
+   db.execute(insert(piezas).values(id=pid,ingreso_id=ident,sku=sku,caja=caja,parte=parte,ancho_mm=int(ancho*1000),inicial_cm=largo,saldo_cm=largo,estado='exhibido' if (parte in p.partes_exhibidas if p.partes_exhibidas is not None else p.abierto) else 'bodega',revision=1))
    evento(db,pid,'ingreso',por,largo or 0,{'ancho_mm':int(ancho*1000),'saldo_desconocido':largo is None})
  return {'id':ident}
 

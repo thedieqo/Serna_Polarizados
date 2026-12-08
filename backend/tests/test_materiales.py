@@ -44,3 +44,9 @@ class MaterialTests(TestCase):
   administrador('administrador')
   for rol in ['gerente','instalador','call_center','propietario']:
    with self.assertRaises(HTTPException):administrador(rol)
+
+ def test_exhibicion_independiente_por_parte(self):
+  self.load(abierto=True,partes_exhibidas=[1,3])
+  for p in self.db.execute(select(piezas)).mappings():
+   self.assertEqual(p['estado'],'exhibido' if p['parte'] in (1,3) else 'bodega')
+  with self.assertRaises(ValidationError):Ingreso(**(self.data|{'partes_exhibidas':[4]}))

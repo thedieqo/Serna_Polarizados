@@ -100,7 +100,7 @@ def _base_historial(instalacion: Instalacion) -> dict:
 def get_historial(
     db: Session, q: Optional[str] = None, skip: int = 0, limit: int = 20, solo_completadas: bool = False
 ) -> HistorialResponse:
-    consulta = _historial_query(db, q).filter(Instalacion.desglose_precios['orden_garantia']['original_id'].as_integer().is_(None))
+    consulta = _historial_query(db, q).filter(Instalacion.desglose_precios['orden_garantia']['motivo'].as_string().is_(None))
     if solo_completadas:
         consulta = consulta.filter(Instalacion.estado == 'finalizado', Instalacion.desglose_precios['cobro']['saldo_cop'].as_integer() == 0)
     total = consulta.count()

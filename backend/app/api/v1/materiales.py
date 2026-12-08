@@ -22,12 +22,14 @@ class Ingreso(BaseModel):
  partes:list[Decimal]=Field(min_length=1,max_length=12)
  largo_m:Decimal|None=Field(default=None,gt=0,le=1000,max_digits=6,decimal_places=2)
  abierto:bool=False
+ partes_exhibidas:list[int]|None=None
  @model_validator(mode='after')
  def medidas(self):
   if any(not n.is_finite() or n<=0 or n>5 or n*1000!=(n*1000).to_integral_value() for n in self.partes):raise ValueError('Indica anchos positivos con máximo tres decimales.')
   if sum(self.partes)!=self.ancho_m:raise ValueError('Los anchos de las partes deben sumar el ancho de la caja.')
   if (self.tipo=='entero' and len(self.partes)!=1) or (self.tipo=='partido' and len(self.partes)<2):raise ValueError('Revisa la cantidad de partes.')
   if not self.abierto and self.largo_m is None:raise ValueError('Las cajas nuevas necesitan su largo.')
+  if self.partes_exhibidas is not None and (len(set(self.partes_exhibidas))!=len(self.partes_exhibidas) or any(i<1 or i>len(self.partes) for i in self.partes_exhibidas)):raise ValueError('Selecciona partes válidas para exhibir.')
   return self
 class Movimiento(BaseModel):
  model_config=ConfigDict(extra='forbid',str_strip_whitespace=True)

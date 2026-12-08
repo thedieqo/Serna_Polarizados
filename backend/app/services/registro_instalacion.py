@@ -106,6 +106,15 @@ def _resolve_vehiculo(
         )
         return resultado.inserted_primary_key[0], False
 
+    documento_previo = db.scalar(select(clientes.c.documento).where(clientes.c.id == fila["cliente_id"]))
+    if (documento_previo or "").startswith("SIN-DOCUMENTO-GARANTIA:"):
+        # Completa la identidad pendiente de una garantía histórica al registrar una venta real.
+        db.execute(update(vehiculos).where(vehiculos.c.id == fila["id"]).values(
+            cliente_id=cliente_id, marca=payload.vehiculo.marca,
+            descripcion=payload.vehiculo.descripcion,
+        ))
+        return fila["id"], True
+
     if fila["cliente_id"] != cliente_id:
         raise RegistroConflictError(
             "VEHICULO_PERTENECE_A_OTRO_CLIENTE",

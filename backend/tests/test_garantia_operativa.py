@@ -49,3 +49,26 @@ class GarantiaOperativaTests(TestCase):
  def test_no_puede_confirmar_otro_instalador(self):
   ident,_=self.preparar('material',False)
   with self.assertRaises(TrabajoError):confirmar(self.db,'uno@example.com',Confirmacion(id=uuid4(),instalacion_id=ident,vidrios=[{'slot':'0:unico','metros':'1.5'}]))
+ def test_varios_vidrios_anteriores_al_software(self):
+  from app.api.v1.recepcion import catalogo_vidrios_garantia
+  from app.db.registro_tables import inventario
+  uno,dos=str(uuid4()),str(uuid4())
+  for ident,email in [(uno,'uno@example.com'),(dos,'dos@example.com')]:
+   self.db.execute(insert(trabajadores).values(id=ident,nombre=email,email=email,activo=True,aprobado_por='gerencia'))
+  self.db.commit()
+  sku=self.db.scalar(select(inventario.c.sku))
+  panes=[v for v in catalogo_vidrios_garantia() if v['slot'] in ['1:lateral_derecho','2:lateral_derecho']]
+  self.assertEqual(len(panes),2)
+  recepcion=uuid4()
+  recibir_garantia(SolicitudGarantia(id=recepcion,sede='el-carmen',nombre='Cliente Antiguo',telefono='3001234567',placa='OLD123',vidrios=[v['vidrio'] for v in panes],motivo='material'),self.db)
+  p=AsignarGarantia(motivo='material',anterior_software=True,vidrios=[{'slot':v['slot'],'sku':sku,'instalador_id':worker} for v,worker in zip(panes,[uno,dos])])
+  ident=asignar_garantia(recepcion,p,'el-carmen','admin',self.db)['id']
+  for n,(v,email) in enumerate(zip(panes,['uno@example.com','dos@example.com'])):
+   confirmar(self.db,email,Confirmacion(id=uuid4(),instalacion_id=ident,vidrios=[{'slot':v['slot'],'metros':'0.5'}]));self.db.commit()
+   fila=self.db.execute(select(instalaciones).where(instalaciones.c.id==ident)).mappings().one()
+   self.assertEqual(fila['estado'],'en_proceso' if n==0 else 'finalizado')
+  self.assertTrue(fila['desglose_precios']['orden_garantia']['anterior_software'])
+  self.assertEqual(fila['precio_total_cop'],0)
+  venta=_payload();venta['vehiculo']['placa']='OLD123'
+  nueva=guardar_registro(self.db,RegistroInstalacionCreate(**venta))
+  self.assertNotEqual(nueva.instalacion_id,ident)

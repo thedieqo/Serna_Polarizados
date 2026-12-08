@@ -53,7 +53,7 @@ class TrabajoTests(TestCase):
     def test_tarifas_y_custodia(self):
         self.assertEqual(self.ejecutar(self.solicitud(tipo_parabrisas='camion'))['ganado_cop'],35000)
         self.assertEqual(self.ejecutar(self.solicitud('1:lateral_derecho'))['ganado_cop'],12500)
-        self.assertEqual(self.ejecutar(self.solicitud('1:custodia_derecho'))['ganado_cop'],6250)
+        self.assertEqual(self.ejecutar(self.solicitud('1:custodia_derecho'))['ganado_cop'],0)
     def test_material_insuficiente_revierte_incluso_consumo_previo(self):
         self.db.execute(update(inventario).where(inventario.c.sku=='ultra_hd:35:polarizado').values(disponible_cm=1));self.db.commit()
         p=Confirmacion(id=uuid4(),instalacion_id=self.venta,vidrios=[{'slot':'1:lateral_derecho','metros':'1.20'},{'slot':'0:unico','metros':'1.50'}])
@@ -135,3 +135,17 @@ class TrabajoConPiezaTests(TrabajoTests):
         self.ejecutar(p);self.assertTrue(self.ejecutar(p)['repetido'])
         self.assertEqual(self.db.scalar(select(material_piezas.c.saldo_cm)),2845)
         self.assertEqual(self.db.scalar(select(func.count()).select_from(material_eventos).where(material_eventos.c.tipo=='consumo')),1)
+
+class ReglaFijosTests(TestCase):
+    setUp=TrabajoTests.setUp
+    tearDown=TrabajoTests.tearDown
+    ejecutar=TrabajoTests.ejecutar
+    solicitud=TrabajoTests.solicitud
+    def test_fijo_primero_lateral_despues_total_correcto(self):
+        self.assertEqual(self.ejecutar(self.solicitud('1:custodia_derecho'))['ganado_cop'],6250)
+        self.ejecutar(self.solicitud('1:lateral_derecho'))
+        total=self.db.scalar(select(func.sum(vidrios_realizados.c.valor_cop)))
+        self.assertEqual(total,12500)
+    def test_fijo_otro_instalador_se_paga(self):
+        self.ejecutar(self.solicitud('1:lateral_derecho'))
+        self.assertEqual(self.ejecutar(self.solicitud('1:custodia_derecho'),'dos@example.com')['ganado_cop'],6250)
