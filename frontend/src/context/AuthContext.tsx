@@ -10,6 +10,23 @@ type Accesos={email:string;perfiles:PerfilAutorizado[];authorization_code:string
 type SessionStatus={rol:string|null;authorized:boolean;authorization_code:string|null}
 type AuthContextValue={rol:string|null;loading:boolean;configured:boolean;session:Session|null;email:string|null;authorized:boolean;error:string|null;perfiles:PerfilAutorizado[];signIn:()=>Promise<void>;signOut:()=>Promise<void>;entrar:(rol:string,sede:string)=>Promise<void>;reintentar:()=>Promise<void>}
 const AuthContext=createContext<AuthContextValue|null>(null)
+const OAUTH_KEYS=['code','state','error','error_description','error_code','sb']
+function limpiarOAuth(){
+ const url=new URL(window.location.href);let tocado=false
+ OAUTH_KEYS.forEach(k=>{if(url.searchParams.has(k)){url.searchParams.delete(k);tocado=true}})
+ if(url.hash){const h=new URLSearchParams(url.hash.replace(/^#/,''));OAUTH_KEYS.forEach(k=>{if(h.has(k)){h.delete(k);tocado=true}});url.hash=h.toString()}
+ const hash=url.hash.replace(/^#/,'')
+ if(tocado)window.history.replaceState({},'',url.pathname+(url.searchParams.toString()?'?'+url.searchParams:'')+(hash?'#'+hash:''))
+}
+function errorOAuth(){
+ const q=new URLSearchParams(window.location.search),h=new URLSearchParams(window.location.hash.replace(/^#/,''))
+ const code=q.get('error_code')||h.get('error_code')
+ const desc=q.get('error_description')||h.get('error_description')||q.get('error')||h.get('error')
+ if(!code&&!desc)return ''
+ if(code==='bad_oauth_state')return 'El enlace de acceso expiró o ya se usó. Vuelve a intentar el ingreso con Google.'
+ if(code==='access_denied'||desc==='access_denied')return 'Cancelaste el inicio de sesión con Google. Puedes intentarlo de nuevo.'
+ return 'No pudimos completar el inicio de sesión con Google. Intenta nuevamente.'
+}
 function describeError(e:unknown):string {
  const d=(e as {detail?:unknown})?.detail
  if(typeof d==='string')return d
@@ -46,6 +63,7 @@ export function AuthProvider({children}:{children:ReactNode}){
   let eventReceived=false
   const receive=(next:Session|null)=>{
    setSession(next)
+   if(next)limpiarOAuth()
    if(!next){identity=null;reset();return}
    // Supabase emite SIGNED_IN también al recuperar el foco. Un token nuevo
    // no cambia el usuario ni debe desmontar su espacio de trabajo.
@@ -56,7 +74,8 @@ export function AuthProvider({children}:{children:ReactNode}){
    setAuthorized(false);setRol(null);setPerfiles([])
    setTimeout(()=>{if(active&&identity===next.user.id)void loadAccesses()},0)
   }
-  void client.auth.getSession().then(({data,error:e})=>{if(!active||eventReceived)return;if(e){setLoading(false);setError('No pudimos recuperar tu sesión. Intenta iniciar sesión nuevamente.');return}receive(data.session)})
+  const avisoOAuth=errorOAuth();if(avisoOAuth){setError(avisoOAuth);setLoading(false);limpiarOAuth()}
+  void client.auth.getSession().then(({data,error:e})=>{if(!active||eventReceived)return;if(e){setLoading(false);setError(avisoOAuth||'No pudimos recuperar tu sesión. Intenta iniciar sesión nuevamente.');return}receive(data.session)})
   const {data}=client.auth.onAuthStateChange((_event,next)=>{
    if(!active)return
    eventReceived=true

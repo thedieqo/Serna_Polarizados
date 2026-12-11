@@ -194,8 +194,9 @@ def sedes_instalador_aprobado(email):
 def accesos_identidad(identity, settings):
     if not identity.email_verified:
         return {'email':identity.email, 'perfiles':[], 'authorization_code':'CORREO_NO_VERIFICADO'}
-    from app.core.roles import ROLES, CUENTA_PRUEBAS
-    permisos = {rol:sedes_perfil(identity.email, rol, settings) for rol in ROLES}
+    from app.core.roles import ROLES, CUENTA_PRUEBAS, roles_permitidos
+    roles = roles_permitidos(identity.email, settings)
+    permisos = {rol:sedes_perfil(identity.email, rol, settings, roles) for rol in ROLES}
     # La cuenta temporal conserva sus permisos explícitos; las demás requieren aprobación real.
     if identity.email.lower() != CUENTA_PRUEBAS:
         if call_center_aprobado(identity.email): permisos['call_center']=list(SEDES)

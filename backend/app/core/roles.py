@@ -3,13 +3,37 @@ from app.core.sedes import SEDES, permitidas
 ROLES = ('gerencia','propietario','administrador','instalador','call_center','mantenimiento')
 CUENTA_PRUEBAS = 'diegonangumaw@gmail.com'
 
-def roles_permitidos(email, settings):
-    if email.lower() == CUENTA_PRUEBAS:
-        return list(ROLES)
-    return ['administrador'] if permitidas(email, settings) else []
+def correo_gerencia():
+    """Correo configurado para Gerencia, o cadena vacía si no hay uno válido.
 
-def sedes_perfil(email, rol, settings):
-    if rol not in roles_permitidos(email, settings): return []
+    La cuenta de Mantenimiento nunca puede ser el correo de Gerencia; si la
+    configuración la contiene, se trata como no asignada.
+    """
+    try:
+        from sqlalchemy import select
+        from app.db.session import engine
+        from app.db.mantenimiento_tables import gerencia_config
+        with engine.connect() as conn:
+            row = conn.execute(select(gerencia_config.c.email).where(gerencia_config.c.id=='actual')).scalar()
+        valor = (row or '').strip().lower()
+        if not valor or valor == CUENTA_PRUEBAS.lower():
+            return ''
+        return valor
+    except Exception:
+        return ''
+
+def roles_permitidos(email, settings):
+    correo = email.strip().lower()
+    if correo == CUENTA_PRUEBAS.lower():
+        return list(ROLES)
+    gerencia = correo_gerencia()
+    if correo and correo == gerencia:
+        return ['gerencia']
+    return ['administrador'] if permitidas(correo, settings) else []
+
+def sedes_perfil(email, rol, settings, roles=None):
+    if roles is None: roles = roles_permitidos(email, settings)
+    if rol not in roles: return []
     if rol in ('gerencia','propietario','call_center','mantenimiento'): return list(SEDES)
     return permitidas(email, settings)
 
