@@ -10,7 +10,7 @@ from fastapi import HTTPException
 
 from app.core.auth import (
     auth_ready,
-    get_current_identity,
+    identidad_verificada,
     require_admin_identity,
     require_write_access,
     write_enabled,
@@ -86,7 +86,7 @@ class AuthDependencyTests(TestCase):
     def test_sesion_ausente(self):
         with self.assertRaises(HTTPException) as contexto:
             asyncio.run(
-                get_current_identity(
+                identidad_verificada(
                     authorization=None, verifier=FakeVerifier(), settings=self.settings
                 )
             )
@@ -99,7 +99,7 @@ class AuthDependencyTests(TestCase):
         sin_configurar = configured_settings(SUPABASE_URL=None)
         with self.assertRaises(HTTPException) as contexto:
             asyncio.run(
-                get_current_identity(
+                identidad_verificada(
                     authorization=None, verifier=None, settings=sin_configurar
                 )
             )
@@ -109,7 +109,7 @@ class AuthDependencyTests(TestCase):
         sin_configurar = configured_settings(SUPABASE_URL=None)
         with self.assertRaises(HTTPException) as contexto:
             asyncio.run(
-                get_current_identity(
+                identidad_verificada(
                     authorization="Bearer token-local", verifier=None, settings=sin_configurar
                 )
             )
@@ -122,7 +122,7 @@ class AuthDependencyTests(TestCase):
         error = TokenVerificationError("TOKEN_INVALIDO", "Token de sesión inválido")
         with self.assertRaises(HTTPException) as contexto:
             asyncio.run(
-                get_current_identity(
+                identidad_verificada(
                     authorization="Bearer token-invalido",
                     verifier=FakeVerifier(error=error),
                     settings=self.settings,
@@ -135,7 +135,7 @@ class AuthDependencyTests(TestCase):
         error = TokenVerificationError("TOKEN_EXPIRADO", "La sesión ha expirado")
         with self.assertRaises(HTTPException) as contexto:
             asyncio.run(
-                get_current_identity(
+                identidad_verificada(
                     authorization="Bearer token-expirado",
                     verifier=FakeVerifier(error=error),
                     settings=self.settings,
@@ -144,23 +144,21 @@ class AuthDependencyTests(TestCase):
         self.assertEqual(contexto.exception.status_code, 401)
         self.assertEqual(contexto.exception.detail["code"], "TOKEN_EXPIRADO")
 
-    def test_administrador_permitido(self):
-        resultado = asyncio.run(
-            require_admin_identity(identity=self.admin, settings=self.settings)
-        )
-        self.assertEqual(resultado, "admin.1@example.com")
+    def test_administrador_sin_delegacion(self):
+        with self.assertRaises(HTTPException) as ctx:
+            asyncio.run(require_admin_identity(identity=self.admin, settings=self.settings))
+        self.assertEqual(ctx.exception.status_code,403)
 
-    def test_segundo_administrador_permitido(self):
+    def test_segundo_administrador_sin_delegacion(self):
         identidad = VerifiedIdentity(
             email="admin.2@example.com",
             email_verified=True,
             subject="user-test-2",
             role="authenticated",
         )
-        resultado = asyncio.run(
-            require_admin_identity(identity=identidad, settings=self.settings)
-        )
-        self.assertEqual(resultado, "admin.2@example.com")
+        with self.assertRaises(HTTPException) as ctx:
+            asyncio.run(require_admin_identity(identity=identidad, settings=self.settings))
+        self.assertEqual(ctx.exception.status_code,403)
 
     def test_correo_no_verificado(self):
         identidad = VerifiedIdentity(
@@ -304,7 +302,7 @@ class RoutingProtectionTests(TestCase):
             route
             for route in app.routes
             if getattr(route, "path", "").startswith("/api/v1/")
-            and getattr(route, "path", "") not in ("/api/v1/recepcion/publica", "/api/v1/recepcion/garantia/publica")
+            and getattr(route, "path", "") not in ("/api/v1/recepcion/publica", "/api/v1/recepcion/garantia/publica", "/api/v1/recepcion/catalogo-productos")
             and not getattr(route, "path", "").startswith(("/api/v1/auth/", "/api/v1/soporte/", "/api/v1/gerencia/gestion/", "/api/v1/personal/", "/api/v1/mantenimiento/"))
         ]
         self.assertTrue(business_routes)
@@ -312,6 +310,10 @@ class RoutingProtectionTests(TestCase):
             dependencias = [
                 dependencia.call for dependencia in route.dependant.dependencies
             ]
+            if route.path.startswith("/api/v1/personal-qr/"):
+                from app.api.v1.operacion import personal
+                self.assertIn(personal, dependencias)
+                continue
             self.assertIn(require_sede, dependencias, route.path)
             self.assertIn(require_role_access, dependencias, route.path)
 

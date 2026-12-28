@@ -1,7 +1,7 @@
 import asyncio
 import time
 from unittest import TestCase
-from app.core.auth import get_current_identity
+from app.core.auth import identidad_verificada
 from app.core.config import Settings
 from app.core.token_verifier import VerifiedIdentity
 
@@ -12,7 +12,7 @@ class AuthConcurrencyTests(TestCase):
    def verify(self,token):time.sleep(0.1);return identity
   settings=Settings(SUPABASE_URL='https://example.test',SUPABASE_PUBLISHABLE_KEY='qa',ADMIN_EMAILS='qa@example.test')
   async def scenario():
-   task=asyncio.create_task(get_current_identity(authorization='Bearer test',settings=settings,verifier=SlowVerifier()))
+   task=asyncio.create_task(identidad_verificada(authorization='Bearer test',settings=settings,verifier=SlowVerifier()))
    await asyncio.sleep(0.02)
    self.assertFalse(task.done(),'The event loop must remain responsive while verification waits')
    self.assertEqual(await task,identity)

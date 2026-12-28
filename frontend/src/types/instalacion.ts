@@ -41,11 +41,14 @@ export interface RegistroVehiculoInput {
 export interface DetalleVidrioInput {
   vidrio_id: string;
   panel?: string | null;
+  producto_solicitado?: string | null;
   tecnologia_id: string;
   opacidad_id: string;
   instalador_id: string;
   pelicula_seguridad?: boolean;
   grupo?: "cuatro_laterales" | null;
+  pieza_id?: string | null;
+  material_sku?: string | null;
 }
 
 export interface RegistroInstalacionCreate {

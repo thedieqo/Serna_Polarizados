@@ -22,13 +22,11 @@ class AccesosTests(TestCase):
     def test_administrador_solo_su_sede(self):
         with patch('app.core.auth.sedes_instalador_aprobado',return_value=[]):
             p=accesos_identidad(self.identidad('calisp@gmail.com'),self.settings)['perfiles']
-        self.assertEqual([x['rol'] for x in p],['administrador'])
-        self.assertEqual([x['id'] for x in p[0]['sedes']],['cali'])
+        self.assertEqual(p,[])
     def test_instalador_usa_asignacion_aprobada(self):
         with patch('app.core.auth.sedes_instalador_aprobado',return_value=['tunja']):
             p=accesos_identidad(self.identidad('trabajador@example.com'),self.settings)['perfiles']
-        self.assertEqual([x['rol'] for x in p],['instalador'])
-        self.assertEqual(p[0]['sedes'][0]['id'],'tunja')
+        self.assertEqual(p,[])
     def test_correo_sin_asignaciones_no_entra(self):
         with patch('app.core.auth.sedes_instalador_aprobado',return_value=[]):
             r=accesos_identidad(self.identidad('x@example.com'),self.settings)
@@ -45,8 +43,7 @@ class AccesosTests(TestCase):
             with patch('app.core.auth.sedes_instalador_aprobado',return_value=[]),TestClient(app) as c:
                 r=c.get('/api/v1/auth/accesos',headers={'X-Rol':'gerencia','X-Sede':'el-carmen'})
                 self.assertEqual(r.status_code,200)
-                self.assertEqual(r.json()['perfiles'][0]['rol'],'administrador')
-                self.assertEqual(len(r.json()['perfiles']),1)
+                self.assertEqual(r.json()['perfiles'],[])
         finally: app.dependency_overrides.clear()
     def test_endpoint_requiere_sesion(self):
         with TestClient(app) as c: self.assertEqual(c.get('/api/v1/auth/accesos').status_code,401)

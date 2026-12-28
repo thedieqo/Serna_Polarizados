@@ -24,9 +24,12 @@ const PagosPage=lazy(()=>import('./pages/PagosPage'))
 
 const MantenimientoPage=lazy(()=>import('./pages/MantenimientoPage'))
 
-type Tab = 'caja' | 'pendientes' | 'mantenimiento' | 'pagos' | 'agenda' | 'recepciones' | 'personal' | 'gerencia' | 'nueva' | 'registro' | 'inventario' | 'ventas' | 'mi-trabajo' | 'instaladores' | 'mensajes'
+import {EquipoSede,Informe} from './pages/Operacion'
+type Tab = 'horarios' | 'informes' | 'caja' | 'pendientes' | 'mantenimiento' | 'pagos' | 'agenda' | 'recepciones' | 'personal' | 'gerencia' | 'nueva' | 'registro' | 'inventario' | 'ventas' | 'mi-trabajo' | 'instaladores' | 'mensajes'
 
 const navItems: Array<{ id: Tab; label: string }> = [
+  {id:'informes',label:'Informes'},
+  {id:'horarios',label:'Equipo y horarios'},
   {id:'pendientes',label:'Pendientes'},
   {id:'mantenimiento',label:'Control de acceso'},
   {id:'agenda',label:'Agenda'},
@@ -55,7 +58,7 @@ function Workspace() {
   const [activeTab, setActiveTab] = useNavigation('tab','gerencia')
   const { loading, authorized, email, signOut, rol, entrar, perfiles } = useAuth()
 
-  const permitidas = rol === 'mantenimiento' ? ['mantenimiento'] : rol === 'call_center' ? ['agenda'] : rol === 'propietario' ? ['ventas','pagos'] : rol === 'instalador' ? ['mi-trabajo'] : rol === 'administrador' ? ['recepciones','nueva','registro','agenda','inventario','caja','pendientes'] : ['gerencia','agenda','mensajes']
+  const permitidas = rol === 'mantenimiento' ? ['mantenimiento'] : rol === 'call_center' ? ['agenda'] : rol === 'propietario' ? ['ventas','informes','inventario'] : rol === 'instalador' ? ['mi-trabajo'] : rol === 'administrador' ? ['recepciones','nueva','registro','agenda','inventario','caja','pendientes','horarios','informes'] : ['gerencia','agenda','mensajes','pagos']
   useEffect(()=>{if(new URLSearchParams(window.location.search).has('abrir_agenda')&&['call_center','administrador','gerencia'].includes(rol||'')){setActiveTab('agenda');history.replaceState(null,'',window.location.pathname)}},[])
   const tab = permitidas.includes(activeTab) ? activeTab : permitidas[0]
 
@@ -115,10 +118,11 @@ function Workspace() {
       </nav>
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
-        {(!['propietario','mantenimiento','administrador'].includes(rol||'')&&rol!=='gerencia')&&perfiles.find(p=>p.rol===rol)?.sedes.length!>1&&<div className="flex flex-wrap items-center justify-end gap-3 mb-6"><label className="text-sm" htmlFor="gerencia-sede">Sede de trabajo</label><select id="gerencia-sede" disabled={cambiando} className="rounded-lg border px-3 py-2 text-sm" value={sessionStorage.getItem('serna-sede')||''} onChange={e=>void abrir(tab,e.target.value)}>{perfiles.find(p=>p.rol===rol)?.sedes.map(s=><option key={s.id} value={s.id}>{s.nombre}</option>)}</select></div>}
+        {(!['mantenimiento','administrador'].includes(rol||'')&&rol!=='gerencia'&&tab!=='ventas')&&perfiles.find(p=>p.rol===rol)?.sedes.length!>1&&<div className="flex flex-wrap items-center justify-end gap-3 mb-6"><label className="text-sm" htmlFor="gerencia-sede">Sede de trabajo</label><select id="gerencia-sede" disabled={cambiando} className="rounded-lg border px-3 py-2 text-sm" value={sessionStorage.getItem('serna-sede')||''} onChange={e=>void abrir(tab,e.target.value)}>{perfiles.find(p=>p.rol===rol)?.sedes.map(s=><option key={s.id} value={s.id}>{s.nombre}</option>)}</select></div>}
         {cambioError&&<p role="alert">{cambioError}</p>}
         {rol === 'gerencia' && <div hidden={tab!=='gerencia'}><GerenciaPage seleccionarSede={async s=>{if(sessionStorage.getItem('serna-sede')!==s)await entrar('gerencia',s)}} /></div>}
         <Suspense fallback={<p role="status" className="text-sm text-slate-500">Cargando…</p>}><div key={sessionStorage.getItem('serna-sede')}>
+        {tab==='horarios'&&<EquipoSede admin/>}{tab==='informes'&&<Informe owner={rol==='propietario'}/>}
         {tab === 'pendientes' && <PendientesPage/>}
         {tab === 'mantenimiento' && <MantenimientoPage />}
         {tab === 'agenda' && (rol==='gerencia'?<EquipoPage/>:<AgendaPage />)}

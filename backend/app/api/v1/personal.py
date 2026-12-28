@@ -179,7 +179,7 @@ def subir(ident:UUID,tipo:str,payload:Archivo,a=Depends(gerente),db=Depends(get_
 @router.get('/empleados/{ident}/archivos/{tipo}')
 def descargar(ident:UUID,tipo:str,a=Depends(acceso),db=Depends(get_soporte_db)):
  p=persona(db,ident)
- if not a['gerente'] and (tipo!='foto' or p['sede']!=a['sede']): raise HTTPException(403,'Archivo reservado a Gerencia.')
+ if not a['gerente']: raise HTTPException(403,'Archivo reservado a Gerencia.')
  r=db.execute(select(archivos).where(archivos.c.empleado_id==p['id'],archivos.c.tipo==tipo)).mappings().first()
  if not r: raise HTTPException(404,'Archivo no cargado.')
  return Response(r['contenido'],media_type=r['mime'],headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Content-Disposition':'attachment; filename="'+tipo+({'image/png':'.png','image/jpeg':'.jpg','application/pdf':'.pdf'}[r['mime']])+'"'})

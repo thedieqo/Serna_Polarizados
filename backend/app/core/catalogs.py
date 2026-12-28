@@ -53,6 +53,7 @@ _LABELS = {
 
 def catalogos_response() -> dict:
     from app.core.pricing import catalogo_tarifas
+    from app.core.catalogo_productos import catalogo_response as productos
 
     return {
         "servicio": "polarizado",
@@ -62,6 +63,7 @@ def catalogos_response() -> dict:
         "tipos_factura": [dict(item) for item in TIPOS_FACTURA],
         "vidrios": [dict(item) for item in VIDRIOS_POLARIZADO],
         "tarifas": catalogo_tarifas(),
+        "productos": productos(),
     }
 
 

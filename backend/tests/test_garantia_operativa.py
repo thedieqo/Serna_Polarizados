@@ -7,14 +7,16 @@ from app.db.registro_tables import trabajadores,instalaciones
 from app.services.trabajo import confirmar,TrabajoError
 from app.services.registro_instalacion import guardar_registro
 from app.schemas.registro_instalacion import RegistroInstalacionCreate
-from test_registro_persistence import _payload
+from test_registro_persistence import _payload, asignar_material
 import test_recepcion
 
 class GarantiaOperativaTests(TestCase):
  setUp=test_recepcion.RecepcionTests.setUp
  tearDown=test_recepcion.RecepcionTests.tearDown
  def preparar(self,motivo,mismo):
-  original=guardar_registro(self.db,RegistroInstalacionCreate(**_payload())).instalacion_id
+  from test_registro_persistence import asignar_material
+  data=asignar_material(self.db,_payload())
+  original=guardar_registro(self.db,RegistroInstalacionCreate(**data)).instalacion_id
   uno,dos=str(uuid4()),str(uuid4())
   for ident,email in [(uno,'uno@example.com'),(dos,'dos@example.com')]:
    self.db.execute(insert(trabajadores).values(id=ident,nombre=email,email=email,activo=True,aprobado_por='gerencia'))
@@ -69,6 +71,9 @@ class GarantiaOperativaTests(TestCase):
    self.assertEqual(fila['estado'],'en_proceso' if n==0 else 'finalizado')
   self.assertTrue(fila['desglose_precios']['orden_garantia']['anterior_software'])
   self.assertEqual(fila['precio_total_cop'],0)
-  venta=_payload();venta['vehiculo']['placa']='OLD123'
+  venta=asignar_material(self.db,_payload());venta['vehiculo']['placa']='OLD123'
+  from app.db.registro_tables import material_piezas
+  sku=venta['detalles'][0]['material_sku']
+  venta['detalles'][0]['pieza_id']=self.db.execute(select(material_piezas.c.id).where(material_piezas.c.sku==sku, material_piezas.c.estado.in_(['exhibido','exhibida']))).scalars().all()[-1]
   nueva=guardar_registro(self.db,RegistroInstalacionCreate(**venta))
   self.assertNotEqual(nueva.instalacion_id,ident)

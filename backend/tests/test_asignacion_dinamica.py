@@ -11,7 +11,7 @@ from app.services.registro_instalacion import guardar_registro
 from app.schemas.registro_instalacion import RegistroInstalacionCreate,build_preview
 from app.services.trabajo import opciones,confirmar,TrabajoError
 from app.api.v1.mi_trabajo import Confirmacion
-from test_registro_persistence import _payload,_seed_catalogos
+from test_registro_persistence import _payload,_seed_catalogos,asignar_material
 class AsignacionDinamicaTests(TestCase):
  def setUp(self):
   self.engine=create_engine('sqlite://').execution_options(schema_translate_map={'public':None})
@@ -25,6 +25,7 @@ class AsignacionDinamicaTests(TestCase):
  def payload(self):
   p=_payload()
   for d in p['detalles']:d['instalador_id']=self.worker
+  asignar_material(self.db,p)
   return RegistroInstalacionCreate(**p)
  def test_ficha_activa_aparece_y_se_guarda_con_nombre_y_asignacion(self):
   p=self.payload();lista=disponibles(self.db,'el-carmen')

@@ -39,7 +39,7 @@ export default function AgendaPage(){
    <label>Canal de la asesoría<select name="canal" defaultValue={rol==='administrador'?'presencial':'whatsapp'}>{Object.entries(canales).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
    <label>Nombre del cliente<input name="nombre" required minLength={3} maxLength={120}/></label><label>Celular de WhatsApp<input name="telefono" required inputMode="tel" pattern="[0-9]{7,15}" maxLength={15} placeholder="Ej. 3001234567"/><small>Para números fuera de Colombia, incluye el código de país, sin +.</small></label>
    <label>Vehículo<input name="vehiculo" required minLength={2} maxLength={120} placeholder="Ej. Nissan Versa"/></label><label>Fecha y hora acordada<input type="datetime-local" required value={fecha} onChange={e=>setFecha(e.target.value)}/></label>
-   <label>Cédula (opcional)<input name="documento" inputMode="numeric" pattern="[0-9]{0,15}" maxLength={15}/></label><label>Correo (opcional)<input name="email" type="email" maxLength={254}/></label><label>Placa (opcional)<input name="placa" maxLength={6} pattern="[A-Z0-9]{6}" onChange={e=>e.target.value=e.target.value.toUpperCase().replace(/[^A-Z0-9]/g,'')}/></label>
+{rol==='gerencia'&&<>   <label>Cédula (opcional)<input name="documento" inputMode="numeric" pattern="[0-9]{0,15}" maxLength={15}/></label><label>Correo (opcional)<input name="email" type="email" maxLength={254}/></label><label>Placa (opcional)<input name="placa" maxLength={6} pattern="[A-Z0-9]{6}" onChange={e=>e.target.value=e.target.value.toUpperCase().replace(/[^A-Z0-9]/g,'')}/></label></>}
    <label>Tipo de tecnología o servicio (opcional)<input name="servicio" list="agenda-servicios" maxLength={160} placeholder="Por definir"/><datalist id="agenda-servicios">{['Nano cerámico','High Definition','Ultra HD','IRX','Color Stable 3M','Ceramic IR 3M','Película de seguridad','PPF','Laminado Semi-blindaje','Wrap','Winshield'].map(s=><option key={s} value={s}/>)}</datalist></label>
    <label className="agenda-wide">Observaciones<textarea name="observaciones" maxLength={1500} placeholder="Acuerdos de la asesoría o indicaciones para la sede"/></label><button className="agenda-primary" disabled={rol!=='administrador'&&!agente}>{busy?'Guardando…':'Guardar cita'}</button>
   </fieldset></form>}
@@ -53,8 +53,8 @@ export default function AgendaPage(){
    <details className="agenda-detail"><summary>Ver datos e historial</summary><div className="agenda-detail-content">
     <dl className="agenda-data">
      <div><dt>Tecnología o servicio</dt><dd>{c.datos.servicio||'Por definir'}</dd></div>
-     <div><dt>Cédula</dt><dd>{c.datos.documento||'No informada'}</dd></div>
-     <div><dt>Correo</dt><dd>{c.datos.email||'No informado'}</dd></div>
+{rol==='gerencia'&&<>     <div><dt>Cédula</dt><dd>{c.datos.documento||'No informada'}</dd></div></>}
+{rol==='gerencia'&&<>     <div><dt>Correo</dt><dd>{c.datos.email||'No informado'}</dd></div></>}
      <div><dt>Canal</dt><dd>{canales[c.datos.canal||'whatsapp']}</dd></div>
      <div><dt>Agendada por</dt><dd>{c.asesor}</dd></div>
      {c.datos.observaciones&&<div className="agenda-wide"><dt>Observaciones</dt><dd>{c.datos.observaciones}</dd></div>}

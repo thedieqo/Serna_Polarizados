@@ -27,18 +27,18 @@ def opciones(desglose):
     if not desglose or desglose.get('ejecucion_version') != 1:
         return []
     if desglose.get('orden_garantia'):return desglose['orden_garantia']['vidrios']
-    if desglose.get('orden_servicio'):
+    if desglose.get('orden_servicio') and not desglose.get('plan_vidrios'):
         productos=desglose.get('recepcion_cliente',{}).get('productos',[])
-        if not any(p.startswith(('Polarizado ','Película ')) for p in productos):return []
-        # Opciones disponibles para reportar; no son vidrios vendidos ni instalados.
+        from app.core.catalogo_productos import es_producto_instalable
+        if not any(es_producto_instalable(p) for p in productos):return []
         tipos=[('parabrisas',None),('laterales_delanteros',None),('laterales_traseros',None),('luneta',None),('sunroof_simple',None),('sunroof_doble','delantero'),('sunroof_doble','trasero')]
         plan=[{'vidrio_id':v,'panel':p,'tecnologia_id':'','opacidad_id':'','pelicula_seguridad':False} for v,p in tipos]
-        return [dict(v,sku=None,opcional=True,material_pendiente=True) for v in opciones({'ejecucion_version':1,'plan_vidrios':plan})]
+        return [dict(v,sku=None,opcional=True,material_pendiente=True,pieza_id=None) for v in opciones({'ejecucion_version':1,'plan_vidrios':plan})]
     resultado = []
-    for i, d in enumerate(desglose['plan_vidrios']):
+    for i, d in enumerate(desglose.get('plan_vidrios',[])):
         tipo = d['vidrio_id']
-        material = 'pelicula_seguridad' if d['pelicula_seguridad'] else 'polarizado'
-        sku = f"{d['tecnologia_id']}:{d['opacidad_id']}:{material}"
+        material = 'pelicula_seguridad' if d.get('pelicula_seguridad') else 'polarizado'
+        sku = d.get('material_sku') or f"{d['tecnologia_id']}:{d['opacidad_id']}:{material}"
         if tipo in ('laterales_delanteros', 'laterales_traseros'):
             zona = 'delantero' if tipo == 'laterales_delanteros' else 'trasero'
             partes = [(f'lateral_{lado}', f'Lateral {lado} {zona}', 12500, False) for lado in ('derecho','izquierdo')]
@@ -49,7 +49,8 @@ def opciones(desglose):
         for key, label, tarifa, opcional in partes:
             resultado.append({'slot':f'{i}:{key}', 'vidrio':label,'tipo':tipo, 'sku':sku,
                 'tecnologia_id':d['tecnologia_id'], 'opacidad':d['opacidad_id'], 'material':material,
-                'valor_cop':tarifa,'opcional':opcional, 'asignado_id':d.get('instalador_id') if len(d.get('instalador_id',''))==36 else None})
+                'valor_cop':tarifa,'opcional':opcional, 'asignado_id':d.get('instalador_id') if len(d.get('instalador_id',''))==36 else None,
+                'pieza_id':d.get('pieza_id'), 'producto_solicitado':d.get('producto_solicitado')})
     return resultado
 
 
@@ -105,14 +106,24 @@ def confirmar(db, email, solicitud):
             slot=dict(slot,sku=material['sku'])
         elif corte.material_sku is not None and corte.material_sku!=slot['sku']:
             raise TrabajoError('El material no coincide con la orden existente.')
+        pieza_asignada = slot.get('pieza_id')
+        if pieza_asignada and corte.pieza_id and str(corte.pieza_id) != str(pieza_asignada):
+            raise TrabajoError('La pieza seleccionada no coincide con el material asignado a este vidrio.')
+        pieza_id = str(corte.pieza_id) if corte.pieza_id else (str(pieza_asignada) if pieza_asignada else None)
+        if not pieza_id:
+            candidatas = db.execute(select(material_piezas.c.id).where(material_piezas.c.sku==slot['sku'], material_piezas.c.estado.in_(['exhibido','exhibida'])).limit(2)).scalars().all()
+            if len(candidatas) == 1:
+                pieza_id = str(candidatas[0])
+            elif len(candidatas) > 1:
+                raise TrabajoError('Selecciona el rollo o parte en uso para este vidrio.')
         if corte.tipo_parabrisas != 'normal' and slot['tipo'] != 'parabrisas':
             raise TrabajoError('La categoría camión/buseta solo se aplica al parabrisas delantero.')
         tarifa = 35000 if corte.tipo_parabrisas != 'normal' else slot['valor_cop']
         if garantia and not slot.get('remunerada',garantia.get('remunerada',True)):tarifa=0
         label = slot['vidrio'] + (f' · {corte.tipo_parabrisas}' if corte.tipo_parabrisas != 'normal' else '')
         cm = int(corte.metros * 100)
-        if corte.pieza_id:
-            cortes_piezas.append((str(corte.pieza_id),slot['sku'],cm,corte.slot))
+        if pieza_id:
+            cortes_piezas.append((pieza_id,slot['sku'],cm,corte.slot))
         elif db.execute(select(material_piezas.c.id).where(material_piezas.c.sku==slot['sku']).limit(1)).first():
             raise TrabajoError('Selecciona el rollo o parte en uso para este vidrio.')
         consumos[slot['sku']] += cm
@@ -150,8 +161,8 @@ def confirmar(db, email, solicitud):
     desglose['mano_obra'] = list(desglose.get('mano_obra', [])) + [
         {'instalador_id':persona['id'],'instalador':persona['nombre'],'vidrio':n['vidrio'],'panel':None,
          'valor_cop':n['valor_cop'],'confirmado_en':ahora.isoformat(),'confirmacion_id':str(solicitud.id)} for n in nuevos]
-    estado = 'finalizado' if not desglose.get('orden_servicio') and all(v['opcional'] or key in hechos for key,v in slots.items()) else 'en_proceso'
-    if desglose.get('flujo_proceso') and (desglose.get('cobro',{}).get('saldo_cop') != 0 or any(s.get('estado')!='finalizado' for s in desglose.get('servicios_adicionales',[]))):estado='en_proceso'
+    from app.services.proceso import estado_por_condiciones
+    estado = estado_por_condiciones(db, {'id': venta['id'], 'desglose_precios': desglose, 'estado': venta['estado']})
     campos={'desglose_precios':desglose,'estado':estado}
     if desglose.get('orden_servicio'):
         from app.core.catalogs import label_for

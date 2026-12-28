@@ -7,7 +7,7 @@ from app.db.registro_tables import metadata, instalaciones, clientes, vehiculos
 from app.schemas.registro_instalacion import RegistroInstalacionCreate, desglose_registro
 from app.services.registro_instalacion import guardar_registro, RegistroConflictError
 from app.services.referidos import consultar_referido
-from test_registro_persistence import _payload, _seed_catalogos
+from test_registro_persistence import _payload, _seed_catalogos, asignar_material
 
 
 class ReferidosTests(TestCase):
@@ -16,7 +16,7 @@ class ReferidosTests(TestCase):
         metadata.create_all(self.engine)
         self.db = Session(self.engine)
         _seed_catalogos(self.db)
-        data = _payload()
+        data = asignar_material(self.db, _payload())
         data['fecha'] = '2020-01-01T15:00:00Z'
         self.original = guardar_registro(self.db, RegistroInstalacionCreate(**data))
 
@@ -24,7 +24,7 @@ class ReferidosTests(TestCase):
         self.db.close(); self.engine.dispose()
 
     def receptor(self, documento='NEW-1', placa='NEW111'):
-        data = _payload()
+        data = asignar_material(self.db, _payload())
         data['cliente'].update(documento=documento, nombre='Nuevo cliente')
         data['vehiculo']['placa'] = placa
         data.update(tipo_descuento='referido', referido_placa=' abc 123 ', pagos=[{'medio':'efectivo','monto_cop':1377500}])
@@ -45,7 +45,7 @@ class ReferidosTests(TestCase):
         self.assertEqual(filas[-1]['precio_total_cop'],1377500)
 
     def test_un_solo_canje_por_cliente_aunque_tenga_dos_placas(self):
-        segunda = _payload();segunda['vehiculo']['placa']='XYZ987';segunda['fecha']='2020-01-02T15:00:00Z'
+        segunda = asignar_material(self.db, _payload());segunda['vehiculo']['placa']='XYZ987';segunda['fecha']='2020-01-02T15:00:00Z'
         guardar_registro(self.db,RegistroInstalacionCreate(**segunda))
         guardar_registro(self.db,self.receptor())
         self.assertFalse(consultar_referido(self.db,'XYZ987')['disponible'])
@@ -65,7 +65,7 @@ class ReferidosTests(TestCase):
 
     def test_porcentajes_del_servidor_no_acumulables_y_comision_neta(self):
         for tipo, porcentaje in [('referido',5),('agenda',10),('especial',15)]:
-            data=_payload();data.update(tipo_descuento=tipo,pagos=[],motivo_descuento='Navidad')
+            data=asignar_material(self.db, _payload());data.update(tipo_descuento=tipo,pagos=[],motivo_descuento='Navidad')
             if tipo=='referido':data['referido_placa']='ABC123'
             cobro=desglose_registro(RegistroInstalacionCreate(**data))['cobro']
             self.assertEqual(cobro['descuento_cop'],1450000*porcentaje//100)
@@ -74,5 +74,5 @@ class ReferidosTests(TestCase):
         for cambios in [{'tipo_descuento':'referido'}, {'tipo_descuento':'especial'},
                         {'tipo_descuento':'agenda','descuento_cop':1},
                         {'tipo_descuento':['agenda','especial']}]:
-            data=_payload();data.update(pagos=[],**cambios)
+            data=asignar_material(self.db, _payload());data.update(pagos=[],**cambios)
             with self.assertRaises(ValidationError):RegistroInstalacionCreate(**data)

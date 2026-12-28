@@ -100,8 +100,8 @@ def reservar_horario(db,sede,fecha,ident):
     # Serializa reservas de una sede, incluso si llegan de asesores distintos.
     if db.bind.dialect.name=='postgresql':
         db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:sede))"),{'sede':'agenda:'+sede})
-    choque=db.execute(select(citas.c.id).where(citas.c.sede==sede,citas.c.id!=ident,citas.c.estado.in_(['agendada','confirmada','llego']),citas.c.fecha>fecha-timedelta(minutes=15),citas.c.fecha<fecha+timedelta(minutes=15))).first()
-    if choque:raise HTTPException(409,'Ya hay una cita a menos de 15 minutos. Elige otra hora.')
+    from app.services.operacion import validar_reserva
+    validar_reserva(db,sede,fecha,ident)
 
 @router.post('',dependencies=[Depends(require_write_access)])
 def crear(payload:Nueva,sede=Depends(require_sede),identity=Depends(get_current_identity),db=Depends(get_soporte_db),rol=Depends(require_role_access)):

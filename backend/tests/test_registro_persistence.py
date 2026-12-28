@@ -1,4 +1,5 @@
 from unittest import TestCase
+from uuid import uuid4
 from unittest.mock import patch
 
 import app.api.v1.instalaciones as instalaciones_api
@@ -77,12 +78,35 @@ def _payload() -> dict:
     }
 
 
+
+def asignar_material(db: Session, data: dict) -> dict:
+    from app.db.registro_tables import material_piezas
+    for d in data.get('detalles', []):
+        sku = f"{d['tecnologia_id']}:{d['opacidad_id']}:{'pelicula_seguridad' if d.get('pelicula_seguridad') else 'polarizado'}"
+        d.setdefault('material_sku', sku)
+        if not d.get('pieza_id'):
+            pieza = db.execute(select(material_piezas.c.id).where(material_piezas.c.sku==sku, material_piezas.c.estado.in_(['exhibida','exhibido']))).scalar()
+            if pieza: d['pieza_id'] = pieza
+    return data
+def _pieza_id(db: Session, sku: str) -> str:
+    from app.db.registro_tables import material_piezas
+    return db.execute(select(material_piezas.c.id).where(material_piezas.c.sku == sku, material_piezas.c.estado.in_(['exhibida','exhibido']))).scalar_one()
+
+
 def _seed_catalogos(db: Session) -> None:
     from app.services.inventario import inicializar
+    from app.services import materiales
     inicializar(db)
-    from app.db.registro_tables import inventario
-    from sqlalchemy import update
+    from app.db.registro_tables import inventario, material_piezas
+    from sqlalchemy import update, insert
     db.execute(update(inventario).values(disponible_cm=20000))
+    from app.db.registro_tables import material_ingresos
+    db.execute(insert(material_ingresos).values(id='seed',datos={'seed':True},creado_por='test'))
+    db.flush()
+    for row in db.execute(select(inventario.c.sku)).scalars().all():
+        existente = db.execute(select(material_piezas.c.id).where(material_piezas.c.sku==row, material_piezas.c.estado.in_(['exhibida','exhibido']))).first()
+        if not existente:
+            db.execute(insert(material_piezas).values(id=str(uuid4()),ingreso_id='seed',sku=row,caja=1,parte=1,ancho_mm=1524,inicial_cm=1828,saldo_cm=1828,estado='exhibido',revision=1))
     db.execute(
         insert(catalogo_tecnologias_polarizado),
         [
@@ -154,7 +178,13 @@ class RegistroPersistenceTests(TestCase):
         self.engine.dispose()
 
     def _guardar(self, data=None):
-        payload = RegistroInstalacionCreate(**(data or _payload()))
+        raw = data or _payload()
+        with self.Session() as db:
+            for d in raw['detalles']:
+                sku = f"{d['tecnologia_id']}:{d['opacidad_id']}:{'pelicula_seguridad' if d.get('pelicula_seguridad') else 'polarizado'}"
+                d.setdefault('pieza_id', _pieza_id(db, sku))
+                d.setdefault('material_sku', sku)
+        payload = RegistroInstalacionCreate(**raw)
         with self.Session() as db:
             return guardar_registro(db, payload)
 
@@ -195,14 +225,13 @@ class RegistroPersistenceTests(TestCase):
             self.assertEqual(reporte['totales']['administrador_cop'], 26100)
             self.assertEqual(reporte['totales']['instaladores_cop'], 0)
 
-    def test_pago_parcial_no_crea_cliente_vehiculo_ni_instalacion(self):
+    def test_pago_parcial_en_proceso_se_guarda_con_saldo(self):
         data = _payload()
+        data['iniciar_proceso'] = True
         data['pagos'][0]['monto_cop'] = 100000
-        with self.assertRaises(RegistroConflictError) as error:
-            self._guardar(data)
-        self.assertEqual(error.exception.code, 'PAGO_INCOMPLETO')
-        for tabla in (clientes, vehiculos, instalaciones):
-            self.assertEqual(self._count(tabla), 0)
+        resultado = self._guardar(data)
+        self.assertGreater(resultado.desglose.cobro['saldo_cop'], 0)
+        self.assertLess(resultado.desglose.cobro['pagado_cop'], resultado.desglose.cobro['total_cop'])
 
     def test_sunroof_doble_pagado_guarda_dos_paneles_y_dos_honorarios(self):
         data = _payload()

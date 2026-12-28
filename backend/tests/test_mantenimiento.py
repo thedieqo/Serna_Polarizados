@@ -17,7 +17,7 @@ class MantenimientoTests(TestCase):
   self.bind=self.engine.execution_options(schema_translate_map={'public':None});metadata.create_all(self.bind)
   from sqlalchemy import insert
   with Session(self.bind) as s:
-   s.execute(insert(gerencia_config).values(id='actual',email=None,revision=1,updated_by='configuracion'));s.commit()
+   s.execute(insert(gerencia_config).values(id='blackpol_direccion',email=None,revision=1,updated_by='configuracion'));s.commit()
   self.email=CUENTA_PRUEBAS;self.verificada=True
   def db():
    with Session(self.bind) as s:yield s
@@ -78,7 +78,7 @@ class MantenimientoTests(TestCase):
   from sqlalchemy import update
   from app.core.roles import correo_gerencia,roles_permitidos
   from app.core.config import Settings
-  with Session(self.bind) as s:s.execute(update(gerencia_config).where(gerencia_config.c.id=='actual').values(email=CUENTA_PRUEBAS,revision=2));s.commit()
+  with Session(self.bind) as s:s.execute(update(gerencia_config).where(gerencia_config.c.id=='blackpol_direccion').values(email=CUENTA_PRUEBAS,revision=2));s.commit()
   ajustes=Settings(ADMIN_EMAILS='')
   with patch('app.db.session.engine',self.bind):
    self.assertEqual(correo_gerencia(),'')
@@ -90,11 +90,11 @@ class MantenimientoTests(TestCase):
   from sqlalchemy import update
   from app.core.roles import roles_permitidos
   from app.core.config import Settings
-  with Session(self.bind) as s:s.execute(update(gerencia_config).where(gerencia_config.c.id=='actual').values(email='vieja@example.com',revision=2,updated_by=CUENTA_PRUEBAS));s.commit()
+  with Session(self.bind) as s:s.execute(update(gerencia_config).where(gerencia_config.c.id=='blackpol_direccion').values(email='vieja@example.com',revision=2,updated_by=CUENTA_PRUEBAS));s.commit()
   ajustes=Settings(ADMIN_EMAILS='')
   with patch('app.db.session.engine',self.bind):
    self.assertEqual(roles_permitidos('vieja@example.com',ajustes),['gerencia'])
-   with Session(self.bind) as s:s.execute(update(gerencia_config).where(gerencia_config.c.id=='actual').values(email='nueva@example.com',revision=3));s.commit()
+   with Session(self.bind) as s:s.execute(update(gerencia_config).where(gerencia_config.c.id=='blackpol_direccion').values(email='nueva@example.com',revision=3));s.commit()
    self.assertEqual(roles_permitidos('nueva@example.com',ajustes),['gerencia'])
    self.assertNotIn('gerencia',roles_permitidos('vieja@example.com',ajustes))
    self.assertNotIn('mantenimiento',roles_permitidos('nueva@example.com',ajustes))

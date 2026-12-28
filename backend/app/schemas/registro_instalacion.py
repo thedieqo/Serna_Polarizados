@@ -43,6 +43,20 @@ class TarifasResponse(BaseModel):
     reglas_pendientes: list[str]
 
 
+class PiezaExhibida(BaseModel):
+    id: str
+    sku: str
+    caja: int
+    parte: int
+    ancho_mm: int
+    saldo_cm: int | None = None
+    estado: str
+    tecnologia_id: str
+    opacidad_id: str
+    material: str
+    etiqueta: str
+
+
 class CatalogosResponse(BaseModel):
     servicio: str
     tecnologias: list[CatalogoItem]
@@ -51,6 +65,8 @@ class CatalogosResponse(BaseModel):
     tipos_factura: list[CatalogoItem]
     vidrios: list[CatalogoItem]
     tarifas: TarifasResponse
+    productos: list[dict[str, Any]] = Field(default_factory=list)
+    piezas_exhibidas: list[PiezaExhibida] = Field(default_factory=list)
 
 
 class SchemaStatusResponse(BaseModel):
@@ -149,11 +165,14 @@ class VehiculoRegistroInput(InputModel):
 class DetalleVidrioInput(InputModel):
     vidrio_id: str
     panel: str | None = None
+    producto_solicitado: str | None = Field(default=None, max_length=160)
     tecnologia_id: str
     opacidad_id: str
     instalador_id: str
     pelicula_seguridad: bool = False
     grupo: Literal["cuatro_laterales"] | None = None
+    pieza_id: str | None = Field(default=None, max_length=64)
+    material_sku: str | None = Field(default=None, max_length=160)
 
     @field_validator("vidrio_id")
     @classmethod
@@ -194,6 +213,17 @@ class DetalleVidrioInput(InputModel):
             except ValueError: raise ValueError("Instalador no soportado")
         return value
 
+    @field_validator("pieza_id")
+    @classmethod
+    def validate_pieza_id(cls, value: str | None) -> str | None:
+        if value in (None, ""):
+            return None
+        from uuid import UUID
+        try:
+            return str(UUID(value))
+        except ValueError as exc:
+            raise ValueError("Pieza de material no válida") from exc
+
     @model_validator(mode="after")
     def validate_panel_for_vidrio(self):
         if self.pelicula_seguridad and self.vidrio_id not in ('laterales_delanteros', 'laterales_traseros'):
@@ -204,6 +234,12 @@ class DetalleVidrioInput(InputModel):
             raise ValueError("El techo solar doble requiere panel delantero y trasero")
         if self.vidrio_id != "sunroof_doble" and self.panel is not None:
             raise ValueError("Solo el techo solar doble admite panel")
+        if self.material_sku not in (None, ""):
+            esperado = f"{self.tecnologia_id}:{self.opacidad_id}:{'pelicula_seguridad' if self.pelicula_seguridad else 'polarizado'}"
+            if self.material_sku != esperado:
+                raise ValueError("El material seleccionado no coincide con la tecnología y opacidad del vidrio")
+        if self.pieza_id and not self.material_sku:
+            raise ValueError("Selecciona el material de la pieza exhibida")
         return self
 
 

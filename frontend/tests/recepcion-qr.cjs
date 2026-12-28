@@ -2,7 +2,7 @@ const {JSDOM}=require('jsdom'),assert=require('node:assert/strict'),path=require
 const root=path.resolve(__dirname,'..'),esbuild=require(root+'/node_modules/esbuild');
 (async()=>{
  const dom=new JSDOM('<div id="app"></div>',{url:'https://qa.test/registro-cliente',runScripts:'dangerously'}),w=dom.window;let calls=[];
- w.api={post:async(url,data)=>{calls.push({url,data});if(calls.length===1)throw Error('network');return {data:{recibido:true}}}};
+ w.api={get:async()=>({data:{productos:[{label:'Polarizado Ultra Hd'}]}}),post:async(url,data)=>{calls.push({url,data});if(calls.length===1)throw Error('network');return {data:{recibido:true}}}};
  const built=await esbuild.build({stdin:{resolveDir:root,contents:"import React from 'react';import{createRoot}from'react-dom/client';import P from './src/pages/RegistroClientePage';createRoot(document.getElementById('app')).render(<P/>);",loader:'tsx'},bundle:true,write:false,format:'iife',define:{'import.meta.env.VITE_API_BASE_URL':JSON.stringify('https://api.test/api/v1')},plugins:[{name:'mock',setup(b){b.onResolve({filter:/^axios$/},()=>({path:'api',namespace:'mock'}));b.onLoad({filter:/.*/,namespace:'mock'},()=>({contents:'export default window.api',loader:'js'}));b.onLoad({filter:/\.css$/},()=>({contents:'',loader:'text'}))}}]});w.eval(built.outputFiles[0].text);const wait=()=>new Promise(r=>setTimeout(r,60));await wait();
  const inputs=w.document.querySelectorAll('input:not([type=checkbox])');
  async function fill(i,v){Object.getOwnPropertyDescriptor(w.HTMLInputElement.prototype,'value').set.call(inputs[i],v);inputs[i].dispatchEvent(new w.Event('input',{bubbles:true}));await wait()}

@@ -8,8 +8,8 @@ from app.api.v1.soporte import get_soporte_db
 from app.core.auth import require_sede,require_role_access,require_admin_identity
 from app.db.recepcion_tables import recepciones
 from app.core.sedes import SEDES
+from app.core.catalogo_productos import LABELS as PRODUCTOS, normalizar_producto
 
-PRODUCTOS=["Polarizado nano cerámico","Película nano cerámico","Polarizado High definition","Película High definition","Polarizado Ultra Hd","Película Ultra Hd","Polarizado IRX","Película IRX","Polarizado Color Stable 3M","Película Color Stable 3M","Polarizado Ceramic IR 3M","Película Ceramic IR 3M","Laminado Semi-blindaje","PPF","Wrap","Winshield"]
 MEDIOS=["efectivo","transferencia","tarjeta_debito","tarjeta_credito","sistecredito"]
 router=APIRouter(prefix="/recepcion",tags=["recepcion"])
 class Recepcion(BaseModel):
@@ -37,8 +37,13 @@ class Recepcion(BaseModel):
  @field_validator("productos")
  @classmethod
  def productos_validos(cls,v):
-  if len(set(v))!=len(v) or any(x not in PRODUCTOS for x in v):raise ValueError("Selecciona productos válidos")
-  return v
+  normalizados=[]
+  for x in v:
+   p=normalizar_producto(x)
+   if not p:raise ValueError("Selecciona productos válidos")
+   normalizados.append(p["label"])
+  if len(set(normalizados))!=len(normalizados):raise ValueError("Selecciona productos válidos")
+  return normalizados
  @field_validator("medios")
  @classmethod
  def medios_validos(cls,v):
@@ -58,6 +63,11 @@ def recibir(payload:Recepcion,db=Depends(get_soporte_db)):
 def pendientes(sede=Depends(require_sede),offset:int=Query(0,ge=0),db=Depends(get_soporte_db)):
  filas=db.execute(select(recepciones).where(recepciones.c.sede==sede,recepciones.c.instalacion_id.is_(None)).order_by(recepciones.c.created_at,recepciones.c.id).offset(offset).limit(21)).mappings().all()
  return {"registros":[dict(x) for x in filas[:20]],"hay_mas":len(filas)>20}
+
+@router.get('/catalogo-productos')
+def catalogo_productos_publico():
+ from app.core.catalogo_productos import catalogo_response
+ return {'productos':catalogo_response()}
 
 from datetime import datetime
 from app.core.auth import require_write_access

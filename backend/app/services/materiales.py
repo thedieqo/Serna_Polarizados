@@ -1,7 +1,11 @@
 from uuid import uuid4
-from sqlalchemy import select,insert,update
+from sqlalchemy import select,insert,update,or_
 from fastapi import HTTPException
 from app.db.registro_tables import inventario,inventario_movimientos,material_ingresos as ingresos,material_piezas as piezas,material_eventos as eventos
+from app.core.catalogs import label_for
+
+def normalizar_sku(sku):
+ return sku.strip().lower() if isinstance(sku,str) and sku.strip() else None
 
 def evento(db,pieza,tipo,por,cantidad=0,datos=None,ident=None):
  db.execute(insert(eventos).values(id=ident or str(uuid4()),pieza_id=pieza,tipo=tipo,por=por,cantidad_cm=cantidad,datos=datos or {}))
@@ -48,9 +52,35 @@ def mover(db,ident,p,por):
  db.execute(update(piezas).where(piezas.c.id==str(ident)).values(**cambios));evento(db,str(ident),p.tipo,por,cm,datos)
  return {'revision':cambios['revision']}
 
-def cortar(db,pid,sku,cm,por,confirmacion,slot):
- p=db.execute(select(piezas).where(piezas.c.id==str(pid)).with_for_update()).mappings().first()
- if not p or p['sku']!=sku or p['estado']!='exhibido':raise ValueError('Selecciona la pieza en uso correspondiente al material.')
+def piezas_exhibidas(db,sku=None):
+ q=select(piezas,inventario.c.tecnologia_id,inventario.c.opacidad_id,inventario.c.material).join(inventario,inventario.c.sku==piezas.c.sku).where(piezas.c.estado.in_(['exhibido','exhibida']),or_(piezas.c.saldo_cm.is_(None),piezas.c.saldo_cm>0)).order_by(piezas.c.sku,piezas.c.caja,piezas.c.parte)
+ if sku:q=q.where(piezas.c.sku==sku)
+ filas=[]
+ for r in db.execute(q).mappings():
+  ancho=r['ancho_mm']/1000
+  saldo='Saldo desconocido' if r['saldo_cm'] is None else f"{r['saldo_cm']/100:.2f} m disponibles".replace('.00','').replace('0 m',' m')
+  try: tecnologia=label_for('tecnologias',r['tecnologia_id'])
+  except Exception: tecnologia=r['tecnologia_id']
+  filas.append({'id':r['id'],'sku':r['sku'],'caja':r['caja'],'parte':r['parte'],'ancho_mm':r['ancho_mm'],'saldo_cm':r['saldo_cm'],'estado':r['estado'],'tecnologia_id':r['tecnologia_id'],'opacidad_id':r['opacidad_id'],'material':r['material'],'etiqueta':f"Caja {r['caja']} · Parte {r['parte']} · {ancho:g} m ancho · {saldo} · {tecnologia} {r['opacidad_id']}%"})
+ return filas
+
+def validar_pieza_exhibida(db,pieza_id,sku,cm,bloquear=False):
+ q=select(piezas,inventario.c.tecnologia_id,inventario.c.opacidad_id,inventario.c.material).join(inventario,inventario.c.sku==piezas.c.sku).where(piezas.c.id==str(pieza_id))
+ if bloquear:q=q.with_for_update()
+ p=db.execute(q).mappings().first()
+ if not p or p['sku']!=sku:raise ValueError('Selecciona una pieza exhibida de la sede para este material.')
+ if p['estado'] not in ('exhibido','exhibida'):raise ValueError('La pieza seleccionada no está exhibida en esta sede.')
+ if p['saldo_cm'] is not None and p['saldo_cm']<=0:raise ValueError('La pieza seleccionada no tiene material disponible.')
  if p['saldo_cm'] is not None and p['saldo_cm']<cm:raise ValueError('No hay suficiente material en la pieza seleccionada.')
+ return p
+
+def cortar(db,pid,sku,cm,por,confirmacion,slot):
+ p=validar_pieza_exhibida(db,pid,sku,cm,bloquear=True)
  db.execute(update(piezas).where(piezas.c.id==p['id']).values(saldo_cm=None if p['saldo_cm'] is None else p['saldo_cm']-cm,revision=p['revision']+1))
+ saldo=db.execute(select(inventario.c.disponible_cm).where(inventario.c.sku==sku).with_for_update()).scalar_one_or_none()
+ if saldo is not None:
+  if saldo < cm:
+   raise ValueError('Inventario insuficiente para este vidrio')
+  db.execute(update(inventario).where(inventario.c.sku==sku).values(disponible_cm=saldo-cm))
+ db.execute(insert(inventario_movimientos).values(sku=sku, cantidad_cm=-cm, motivo=f'Corte real instalación {slot}'))
  evento(db,p['id'],'consumo',por,-cm,{'confirmacion':confirmacion,'vidrio':slot})

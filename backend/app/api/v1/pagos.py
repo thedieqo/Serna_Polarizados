@@ -174,7 +174,7 @@ def cancelar(ident:UUID,rol=Depends(require_role_access),identity=Depends(get_cu
 
 @router.post('/items/{ident}/pagar',dependencies=[Depends(require_write_access)])
 def pagar(ident:UUID,payload:Pago,rol=Depends(require_role_access),identity=Depends(get_current_identity),db=Depends(get_soporte_db)):
-    if rol!='propietario':raise HTTPException(403,'El dueño registra los pagos realizados.')
+    solo_gerencia(rol)
     bloquear(db)
     p=db.execute(select(items).where(items.c.id==str(ident)).with_for_update()).mappings().first()
     c=db.execute(select(cortes).where(cortes.c.id==p['corte_id'])).mappings().first() if p else None

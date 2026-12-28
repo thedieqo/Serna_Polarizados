@@ -95,3 +95,9 @@ app.include_router(materiales.router,prefix='/api/v1',dependencies=protegido)
 
 from app.api.v1 import caja
 app.include_router(caja.router,prefix='/api/v1',dependencies=protegido)
+
+from app.api.v1 import operacion
+app.include_router(operacion.router,prefix="/api/v1")
+
+from app.core.privacidad import proteger
+app.middleware('http')(proteger)

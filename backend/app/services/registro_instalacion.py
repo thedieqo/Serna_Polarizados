@@ -168,6 +168,7 @@ def _insert_instalacion(
     desglose['ejecucion_version'] = 1
     desglose['flujo_proceso'] = payload.iniciar_proceso
     desglose['revision_pagos'] = 0
+    desglose['vendedor']=db.info.get('vendedor')
     desglose['plan_vidrios'] = [d.model_dump() for d in payload.detalles]
     desglose['mano_obra_estimada'] = desglose.get('mano_obra', [])
     desglose['mano_obra'] = []
@@ -249,8 +250,25 @@ def guardar_registro(
     from app.services.asignacion import validar
     nombres = validar(db,sede,payload.detalles,persistir=True) if sede else None
     cobro = desglose_registro(payload, nombres)['cobro']
-    if cobro['total_cop'] is None or (cobro['saldo_cop'] != 0 and not payload.iniciar_proceso):
-        raise RegistroConflictError('PAGO_INCOMPLETO', 'Registra el pago completo del valor final antes de guardar')
+    if cobro['total_cop'] is None and not payload.recepcion_id:
+        raise RegistroConflictError('PRECIO_PENDIENTE', 'Hay precios pendientes de definir')
+    # Pago incompleto solo bloquea cierre directo (sin proceso). Las instalaciones en proceso se guardan y quedan con saldo.
+    if payload.estado != 'recepcion' and not payload.iniciar_proceso and (cobro.get('saldo_cop') or 0) > 0 and not payload.recepcion_id:
+        raise RegistroConflictError('PAGO_INCOMPLETO', 'El pago no cubre el total de la instalación')
+    if payload.detalles and payload.estado != 'recepcion':
+        from app.services import materiales
+        from app.services.materiales import validar_pieza_exhibida, normalizar_sku
+        for detalle in payload.detalles:
+            sku = normalizar_sku(detalle.material_sku) or normalizar_sku(f"{detalle.tecnologia_id}:{detalle.opacidad_id}:{'pelicula_seguridad' if detalle.pelicula_seguridad else 'polarizado'}")
+            if not detalle.pieza_id:
+                disponibles_p = materiales.piezas_exhibidas(db, sku=sku)
+                if disponibles_p:
+                    raise RegistroConflictError('MATERIAL_PENDIENTE', 'Selecciona el material exhibido para cada vidrio')
+                raise RegistroConflictError('MATERIAL_NO_EXHIBIDO', 'No hay material exhibido compatible en esta sede. Ve a Inventario para exhibir una pieza.')
+            try:
+                validar_pieza_exhibida(db, detalle.pieza_id, sku, 1, bloquear=True)
+            except ValueError as exc:
+                raise RegistroConflictError('MATERIAL_NO_DISPONIBLE', str(exc)) from exc
     try:
         recepcion = None
         if payload.recepcion_id:
@@ -258,6 +276,9 @@ def guardar_registro(
             if not recepcion or recepcion['instalacion_id'] is not None:
                 raise RegistroConflictError('RECEPCION_NO_DISPONIBLE','La recepción ya fue registrada o no pertenece a esta sede')
             original = recepcion['datos']
+            if payload.cliente.documento=='RESERVADO' and original.get('documento'):
+                payload=payload.model_copy(update={'cliente':payload.cliente.model_copy(update={
+                    'documento':original['documento'],'email':original.get('email')})})
             if original.get('tipo')=='garantia':raise RegistroConflictError('RECEPCION_GARANTIA','Asigna esta solicitud desde el formulario de garantías.')
             soportados = {'Polarizado High definition','Película High definition','Polarizado Ultra Hd','Película Ultra Hd','Polarizado Color Stable 3M','Película Color Stable 3M','Polarizado Ceramic IR 3M','Película Ceramic IR 3M'}
             if (payload.cliente.nombre != original['nombre'] or payload.cliente.documento != original['documento'] or not _same(payload.cliente.email, original['email']) or not _same(payload.cliente.telefono, original.get('telefono')) or (payload.cliente.contacto is not None and not _same(payload.cliente.contacto, original.get('telefono'))) or bool(payload.vehiculo.descripcion) or payload.vehiculo.placa != original['placa'] or payload.vehiculo.marca != original['vehiculo']):
@@ -277,12 +298,14 @@ def guardar_registro(
             desglose['recepcion_cliente'] = recepcion['datos']
             desglose['orden_servicio'] = not bool(payload.detalles)
             productos = original['productos']
-            tiene_polarizado = any(p.startswith('Polarizado ') for p in productos)
-            tiene_pelicula = any(p.startswith('Película ') for p in productos)
-            tipo = 'ambos' if tiene_polarizado and tiene_pelicula else 'polarizado' if tiene_polarizado else 'pelicula_seguridad' if tiene_pelicula else 'otros'
+            from app.core.catalogo_productos import normalizar_producto
+            tipos={ (normalizar_producto(p) or {}).get('tipo') for p in productos }
+            tipo = 'ambos' if 'polarizado' in tipos and 'pelicula' in tipos else 'polarizado' if 'polarizado' in tipos else 'pelicula_seguridad' if 'pelicula' in tipos else 'otros'
             db.execute(update(instalaciones).where(instalaciones.c.id==instalacion_id).values(tipo_servicio=tipo))
-            desglose['servicios_adicionales'] = [{'producto':p,'estado':'pendiente_ejecucion','honorarios_cop':None,'consumo':None} for p in original['productos'] if p not in soportados]
-            db.execute(update(instalaciones).where(instalaciones.c.id==instalacion_id).values(desglose_precios=desglose))
+            desglose['servicios_adicionales'] = [{'producto':p,'estado':'pendiente_ejecucion','honorarios_cop':None,'consumo':None} for p in original['productos'] if not (normalizar_producto(p) or {}).get('tarifable')]
+            from app.services.proceso import estado_por_condiciones
+            estado = estado_por_condiciones(db, {'id': instalacion_id, 'estado': 'en_proceso', 'desglose_precios': desglose})
+            db.execute(update(instalaciones).where(instalaciones.c.id==instalacion_id).values(desglose_precios=desglose, estado=estado))
             db.execute(update(recepciones).where(recepciones.c.id==payload.recepcion_id).values(instalacion_id=instalacion_id))
         db.flush()
     except RegistroConflictError:

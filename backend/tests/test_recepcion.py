@@ -7,9 +7,9 @@ from fastapi import HTTPException
 from app.db.recepcion_tables import recepciones,metadata as recepcion_metadata
 from app.db.registro_tables import metadata,instalaciones
 from app.api.v1.recepcion import Recepcion,recibir,pendientes
-from app.schemas.registro_instalacion import RegistroInstalacionCreate
+from app.schemas.registro_instalacion import RegistroInstalacionCreate, DetalleVidrioInput
 from app.services.registro_instalacion import guardar_registro,RegistroConflictError
-from test_registro_persistence import _payload,_seed_catalogos
+from test_registro_persistence import _payload,_seed_catalogos,asignar_material
 class RecepcionTests(TestCase):
  def setUp(self):
   self.engine=create_engine('sqlite://').execution_options(schema_translate_map={'public':None})
@@ -112,8 +112,8 @@ class RecepcionTests(TestCase):
   self.db.execute(insert(equipo).values(id=person,nombre='Nuevo',email='nuevo@example.test',perfil='instalador',sede='el-carmen',activo=True))
   self.db.execute(insert(fichas).values(empleado_id=person,estado='activo',datos={'capacidades':['Panorámicos']}));self.db.commit()
   recibir(Recepcion(**self.datos),self.db)
-  p=self.payload().model_copy(update={'iniciar_proceso':True,'pagos':[], 'detalles':RegistroInstalacionCreate(**_payload()).detalles[:1]})
-  p.detalles[0].instalador_id=worker
+  d=_payload()['detalles'][:1]; asignar_material(self.db,{'detalles':d}); d[0]['instalador_id']=worker
+  p=self.payload().model_copy(update={'iniciar_proceso':True,'pagos':[], 'detalles':[DetalleVidrioInput(**x) for x in d]})
   # Validar también la entrada pública del formulario administrativo.
   p=RegistroInstalacionCreate.model_validate(p.model_dump())
   r=guardar_registro(self.db,p,sede='el-carmen')

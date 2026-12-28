@@ -57,5 +57,8 @@ class AccesoPrivado(unittest.TestCase):
         with patch.object(auth,"auth_ready",return_value=True),patch.object(auth,"roles_permitidos",return_value=[]):
             for account in (self.owner,self.other):
                 with self.assertRaises(HTTPException) as exc:
-                    asyncio.run(auth.get_current_identity("Bearer test",SimpleNamespace(verify=lambda _:account),self.settings))
+                    if account.email_verified:
+                        asyncio.run(auth.get_current_identity(account,self.settings))
+                    else:
+                        asyncio.run(auth.identidad_verificada("Bearer test",SimpleNamespace(verify=lambda _:account),self.settings))
                 self.assertEqual(exc.exception.status_code,403)

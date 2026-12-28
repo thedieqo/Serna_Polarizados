@@ -43,7 +43,8 @@ router = APIRouter(prefix="/instalaciones", tags=["Instalaciones"])
 @router.get("/catalogos", response_model=CatalogosResponse)
 def read_catalogos(db: Session = Depends(get_db), sede: str = Depends(require_sede)):
     from app.services.asignacion import disponibles
-    return dict(catalogos_response(), instaladores=disponibles(db,sede))
+    from app.services.materiales import piezas_exhibidas
+    return dict(catalogos_response(), instaladores=disponibles(db,sede), piezas_exhibidas=piezas_exhibidas(db))
 
 
 @router.get("/schema-status", response_model=SchemaStatusResponse)
@@ -89,6 +90,7 @@ def create_registro(
 ):
     require_write_access(settings)
     try:
+        db.info["vendedor"]=administrador
         return guardar_registro(db, payload, sede=sede)
     except RegistroConflictError as exc:
         detail = {"code": exc.code, "message": exc.message}
@@ -236,6 +238,7 @@ def guardar_pago_operacion(ident:int,payload:PagosOperacion,db:Session=Depends(g
  except ValueError as e:raise HTTPException(422,str(e))
  d['cobro']=dict(c,**nuevo);d['revision_pagos']=payload.revision+1
  d['historial_pagos']=d.get('historial_pagos',[])+[{'por':actor,'fecha':datetime.now(timezone.utc).isoformat(),'pagos':[p.model_dump() for p in payload.pagos]}]
- estado='finalizado' if nuevo['saldo_cop']==0 and not pendientes_orden(db,dict(v,desglose_precios=d)) else 'en_proceso'
+ from app.services.proceso import estado_por_condiciones
+ estado=estado_por_condiciones(db,dict(v,desglose_precios=d))
  db.execute(update(tabla_instalaciones).where(tabla_instalaciones.c.id==ident).values(desglose_precios=d,estado=estado));db.commit()
  return {'estado':estado}

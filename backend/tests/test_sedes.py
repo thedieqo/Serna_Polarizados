@@ -24,7 +24,8 @@ class SedesTests(TestCase):
         for sede, config in SEDES.items():
             if config['correo']:
                 self.assertEqual(permitidas(config['correo'],self.settings),[sede])
-                self.assertEqual(asyncio.run(require_sede(sede,self.identity(config['correo']),self.settings)),sede)
+                with self.assertRaises(HTTPException):
+                    asyncio.run(require_sede(sede,self.identity(config['correo']),self.settings))
                 with self.assertRaises(HTTPException):
                     asyncio.run(require_sede('el-carmen',self.identity(config['correo']),self.settings))
     def test_rechaza_sede_manipulada_y_sesion_no_verificada(self):
@@ -81,12 +82,12 @@ class SedesTests(TestCase):
         self.assertEqual(permitidas('uno@example.com',settings),['el-carmen','mirolindo'])
         from app.core.auth import acceso_sede,accesos_identidad
         from unittest.mock import patch
-        self.assertTrue(acceso_sede(email,'administrador','el-carmen',settings))
+        self.assertFalse(acceso_sede(email,'administrador','el-carmen',settings))
         for rol in ['administrador','instalador','gerencia','propietario']:
             self.assertFalse(acceso_sede(email,rol,'mirolindo',settings))
         with patch('app.core.auth.sedes_instalador_aprobado',return_value=['mirolindo']):
             r=accesos_identidad(self.identity(email),settings)
-        self.assertEqual(r['perfiles'],[{'rol':'administrador','sedes':[{'id':'el-carmen','nombre':'El Carmen (Ibagué)'}]}])
+        self.assertEqual(r['perfiles'],[])
 
     def test_api_el_carmen_no_puede_cambiar_a_mirolindo(self):
         from fastapi.testclient import TestClient
@@ -99,7 +100,7 @@ class SedesTests(TestCase):
         try:
             with TestClient(app) as cliente:
                 h={'X-Rol':'administrador','X-Sede':'el-carmen'}
-                self.assertTrue(cliente.get('/api/v1/auth/session',headers=h).json()['authorized'])
+                self.assertFalse(cliente.get('/api/v1/auth/session',headers=h).json()['authorized'])
                 h['X-Sede']='mirolindo'
                 self.assertFalse(cliente.get('/api/v1/auth/session',headers=h).json()['authorized'])
                 for ruta in ['/api/v1/instalaciones/historial','/api/v1/clientes/','/api/v1/inventario']:

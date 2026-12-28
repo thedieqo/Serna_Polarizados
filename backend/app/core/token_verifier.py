@@ -31,6 +31,7 @@ class VerifiedIdentity:
     email_verified: bool
     subject: str
     role: str | None = None
+    google: bool = False
 
 
 _ALLOWED_ALGORITHMS = frozenset({"ES256", "ES384", "ES512", "RS256", "RS384", "RS512", "EdDSA"})
@@ -191,6 +192,9 @@ class SupabaseTokenVerifier:
             email_verified=bool(confirmed_at),
             subject=subject,
             role=claims.get("role"),
+            google=any(i.get("provider")=="google" and
+                       str((i.get("identity_data") or {}).get("email","")).strip().lower()==email.strip().lower()
+                       for i in ((user_profile or {}).get("identities") or [])),
         )
 
 

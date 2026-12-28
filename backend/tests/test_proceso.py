@@ -11,12 +11,12 @@ from app.api.v1.mi_trabajo import Confirmacion
 from app.api.v1.instalaciones import en_proceso, guardar_pago_operacion, PagosOperacion
 from app.crud.instalacion import get_historial
 from app.core.roles import puede_usar_ruta
-from test_registro_persistence import _payload, _seed_catalogos
+from test_registro_persistence import _payload, _seed_catalogos, asignar_material
 class ProcesoTests(TestCase):
  def setUp(self):
   self.engine=create_engine('sqlite://');metadata.create_all(self.engine);self.db=Session(self.engine);_seed_catalogos(self.db)
   self.db.execute(insert(trabajadores).values(id='uno',nombre='Instalador',email='uno@example.com',activo=True,aprobado_por='gerente'));self.db.commit()
-  p=_payload();p.update(iniciar_proceso=True,pagos=[],detalles=p['detalles'][:1]);self.id=guardar_registro(self.db,RegistroInstalacionCreate(**p)).instalacion_id
+  p=_payload();p.update(iniciar_proceso=True,pagos=[],detalles=p['detalles'][:1]);p=asignar_material(self.db,p);self.id=guardar_registro(self.db,RegistroInstalacionCreate(**p)).instalacion_id
  def tearDown(self):self.db.close();self.engine.dispose()
  def venta(self):return self.db.execute(select(instalaciones).where(instalaciones.c.id==self.id)).mappings().one()
  def pagar(self,revision=0,monto=None):

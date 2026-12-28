@@ -40,7 +40,7 @@ class CajaTests(TestCase):
   from app.core.auth import acceso_sede,sedes_admin_configuradas
   from app.core.config import Settings
   with patch('app.core.auth.correos_administrador_configurados',return_value={'cali':'nuevo@example.com'}),patch('app.core.auth.sedes_administrativas_aprobadas',return_value=[]):
-   self.assertTrue(acceso_sede('nuevo@example.com','administrador','cali',Settings()))
+   self.assertFalse(acceso_sede('nuevo@example.com','administrador','cali',Settings()))
    self.assertFalse(acceso_sede('calisp@gmail.com','administrador','cali',Settings()))
    self.assertFalse(acceso_sede('nuevo@example.com','gerencia','cali',Settings()))
  def test_abono_se_cuenta_en_su_dia_sin_duplicarse(self):

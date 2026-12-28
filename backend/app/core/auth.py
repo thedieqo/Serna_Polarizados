@@ -39,7 +39,7 @@ def require_write_access(settings: Settings = Depends(get_settings)) -> None:
     )
 
 
-async def get_current_identity(
+async def identidad_verificada(
     authorization: str | None = Header(default=None),
     verifier=Depends(get_token_verifier),
     settings: Settings = Depends(get_settings),
@@ -64,7 +64,7 @@ async def get_current_identity(
         )
     try:
         identity = await run_in_threadpool(verifier.verify, token)
-        if not identity.email_verified or not await run_in_threadpool(roles_permitidos, identity.email, settings):
+        if not identity.email_verified:
             raise HTTPException(403, detail={"code":"USUARIO_NO_AUTORIZADO","message":"Tu cuenta no tiene acceso a BlackPol."})
         return identity
     except TokenVerificationError as exc:
@@ -75,6 +75,11 @@ async def get_current_identity(
         ) from exc
 
 
+async def get_current_identity(identity=Depends(identidad_verificada),settings=Depends(get_settings)):
+    if not await run_in_threadpool(roles_permitidos, identity.email, settings):
+        raise HTTPException(403,detail={"code":"USUARIO_NO_AUTORIZADO","message":"Tu cuenta no tiene acceso a BlackPol."})
+    return identity
+
 async def require_admin_identity(
     identity: VerifiedIdentity = Depends(get_current_identity),
     settings: Settings = Depends(get_settings),
@@ -84,7 +89,7 @@ async def require_admin_identity(
             status_code=status.HTTP_403_FORBIDDEN,
             detail={"code": "CORREO_NO_VERIFICADO", "message": "El correo de la sesión no está verificado"},
         )
-    if not roles_permitidos(identity.email, settings) and not await run_in_threadpool(sedes_admin_configuradas, identity.email, settings):
+    if not await run_in_threadpool(roles_permitidos,identity.email,settings):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail={"code": "USUARIO_NO_AUTORIZADO", "message": "Esta identidad no está autorizada"},

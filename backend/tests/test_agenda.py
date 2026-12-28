@@ -37,7 +37,7 @@ class AgendaTests(TestCase):
   crear(self.payload.model_copy(update={'agente_id':'real'}),'el-carmen',real,self.db)
   with patch('app.db.session.engine',self.engine):
    self.assertTrue(call_center_aprobado(real.email));self.assertFalse(call_center_aprobado('nadie@example.com'))
-   self.assertTrue(acceso_sede(real.email,'call_center','cali',Settings()))
+   self.assertFalse(acceso_sede(real.email,'call_center','cali',Settings()))
  def test_reprogramacion_trazabilidad_conflicto(self):
   crear(self.payload,'el-carmen',self.identity,self.db)
   cambio=Cambio(version=1,estado='agendada',fecha='2026-12-04T11:00:00-05:00')

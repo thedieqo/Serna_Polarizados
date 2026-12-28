@@ -20,11 +20,16 @@ function emptyDetalle(): DetalleVidrioInput {
   return {
     vidrio_id: '',
     panel: null,
+    producto_solicitado: '',
     tecnologia_id: '',
     opacidad_id: '',
     instalador_id: '',
+    pelicula_seguridad: false,
+    pieza_id: '',
+    material_sku: '',
   }
 }
+const skuDe = (d: DetalleVidrioInput) => d.tecnologia_id && d.opacidad_id ? `${d.tecnologia_id}:${d.opacidad_id}:${d.pelicula_seguridad ? 'pelicula_seguridad' : 'polarizado'}` : ''
 
 function getErrorMessage(err: any): string {
   const detail = err?.response?.data?.detail ?? err?.detail
@@ -49,7 +54,7 @@ function formatearCOP(valor: number | null): string {
 export default function InstalacionForm({ onCancel, recepcion }: { onCancel?: () => void; recepcion?: RecepcionCliente }) {
   const [catalogos, setCatalogos] = useState<CatalogosResponse | null>(null)
   const [cliente, setCliente] = useState({
-    documento: recepcion?.datos.documento || '',
+    documento: recepcion?'RESERVADO':'',
     nombre: recepcion?.datos.nombre || '',
     telefono: recepcion?.datos.telefono || '',
     email: recepcion?.datos.email || '',
@@ -151,7 +156,29 @@ export default function InstalacionForm({ onCancel, recepcion }: { onCancel?: ()
 
   const updateDetalle = (indice: number, patch: Partial<DetalleVidrioInput>) => {
     setDetalles((prev) =>
-      prev.map((detalle, i) => (i === indice ? { ...detalle, ...patch, ...(patch.vidrio_id ? {instalador_id: ''} : {}) } : detalle)),
+      prev.map((detalle, i) => {
+        if (i !== indice) return detalle
+        const next = { ...detalle, ...patch, ...(patch.vidrio_id ? {instalador_id: ''} : {}) }
+        if (patch.producto_solicitado !== undefined) {
+          const p = catalogos?.productos?.find(x => x.label === patch.producto_solicitado)
+          // keep requested separate; do not force physical material
+          if (!next.pieza_id && p?.tecnologia_id) next.tecnologia_id = p.tecnologia_id
+          if (!next.pieza_id && p?.material) next.pelicula_seguridad = p.material === 'pelicula_seguridad'
+        }
+        if (patch.pieza_id !== undefined) {
+          const pieza = catalogos?.piezas_exhibidas?.find(x => x.id === patch.pieza_id)
+          if (pieza) {
+            next.tecnologia_id = pieza.tecnologia_id
+            next.opacidad_id = pieza.opacidad_id
+            next.pelicula_seguridad = pieza.material === 'pelicula_seguridad'
+            next.material_sku = pieza.sku
+          } else {
+            next.pieza_id = ''
+            next.material_sku = ''
+          }
+        }
+        return next
+      }),
     )
     limpiarResumen()
   }
@@ -162,14 +189,19 @@ export default function InstalacionForm({ onCancel, recepcion }: { onCancel?: ()
   }
 
   const agregarDetalle = () => {
+    const primer = catalogos?.productos?.find(p => p.tecnologia_id) || null
     setDetalles((prev) => [
       ...prev,
       {
         vidrio_id: catalogos?.vidrios[0]?.id || '',
         panel: null,
-        tecnologia_id: catalogos?.tecnologias[0]?.id || '',
+        producto_solicitado: primer?.label || '',
+        tecnologia_id: primer?.tecnologia_id || catalogos?.tecnologias[0]?.id || '',
         opacidad_id: catalogos?.opacidades[0]?.id || '',
         instalador_id: '',
+        pelicula_seguridad: primer?.material === 'pelicula_seguridad',
+        pieza_id: '',
+        material_sku: '',
       },
     ])
     limpiarResumen()
@@ -198,9 +230,13 @@ export default function InstalacionForm({ onCancel, recepcion }: { onCancel?: ()
     observaciones: observaciones || null,
     estado: 'programado',
     iniciar_proceso: true,
-    detalles: detalles.flatMap<DetalleVidrioInput>((detalle) => detalle.vidrio_id === 'cuatro_laterales'
-      ? ['laterales_delanteros', 'laterales_traseros'].map(vidrio => ({ ...detalle, vidrio_id: vidrio, panel: null, grupo: 'cuatro_laterales' as const }))
-      : [{ ...detalle, panel: detalle.panel || null, grupo: null }]),
+    detalles: detalles.flatMap<DetalleVidrioInput>((detalle) => {
+      const sku = detalle.material_sku || skuDe(detalle)
+      const base = { ...detalle, producto_solicitado: detalle.producto_solicitado || null, pieza_id: detalle.pieza_id || null, material_sku: sku || null }
+      return detalle.vidrio_id === 'cuatro_laterales'
+        ? ['laterales_delanteros', 'laterales_traseros'].map(vidrio => ({ ...base, vidrio_id: vidrio, panel: null, grupo: 'cuatro_laterales' as const }))
+        : [{ ...base, panel: detalle.panel || null, grupo: null }]
+    }),
   })
 
   const handleSubmit = async (event: FormEvent) => {
@@ -285,8 +321,8 @@ export default function InstalacionForm({ onCancel, recepcion }: { onCancel?: ()
 
       <form onSubmit={handleSubmit} onChange={limpiarResumen} className="mt-6 space-y-6">
         {recepcion&&<section className="intake-client"><div className="intake-client-heading"><h3>{recepcion.datos.nombre}</h3><strong>{recepcion.datos.placa}</strong></div><dl>{[
-          ['Vehículo',recepcion.datos.vehiculo],['Documento',recepcion.datos.tipo_documento+' · '+recepcion.datos.documento],
-          ['Celular',recepcion.datos.telefono||'No informado'],['Correo',recepcion.datos.email],
+          ['Vehículo',recepcion.datos.vehiculo],
+          ['Celular',recepcion.datos.telefono||'No informado'],
           ['Productos',recepcion.datos.productos.join(', ')],['Valor informado',formatearCOP(recepcion.datos.total_cop)]
         ].map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl></section>}
 
@@ -421,113 +457,83 @@ export default function InstalacionForm({ onCancel, recepcion }: { onCancel?: ()
 
         <section className="border-t border-gray-200 pt-6">
           <div className="flex items-center justify-between gap-3 mb-3">
-            <h4 className="text-sm font-semibold text-gray-900">Partes e instaladores</h4><button type="button" className="instaladores-actualizar" disabled={loadingPreview||guardando} onClick={()=>void actualizarInstaladores()}>Actualizar instaladores</button>
-            <button
-              type="button"
-              onClick={agregarDetalle}
-              disabled={campoDeshabilitado}
-              className="text-sm text-blue-700 hover:text-blue-900 disabled:text-gray-400"
-            >
-              + Agregar vidrio
-            </button>
+            <div>
+              <h4 className="text-sm font-semibold text-gray-900">Vidrios y material real</h4>
+              <p className="text-xs text-gray-500 mt-1">Solicitado por el cliente y material real exhibido en esta sede.</p>
+            </div>
+            <div className="flex gap-3">
+              <button type="button" className="text-sm text-blue-700 disabled:text-gray-400" disabled={loadingPreview||guardando} onClick={()=>void actualizarInstaladores()}>Actualizar</button>
+              <button type="button" onClick={agregarDetalle} disabled={campoDeshabilitado} className="text-sm text-blue-700 hover:text-blue-900 disabled:text-gray-400">+ Agregar vidrio</button>
+            </div>
           </div>
           <div className="space-y-3">
             {detalles.map((detalle, indice) => {
               const paneles = panelesPara(detalle.vidrio_id)
+              const productoSel = catalogos?.productos?.find(p => p.label === detalle.producto_solicitado)
+              const precioPendiente = productoSel && !productoSel.tarifable
               return (
-                <div key={indice} className="grid grid-cols-1 md:grid-cols-5 gap-2">
-                  <select
-                    required
-                    disabled={campoDeshabilitado}
-                    value={detalle.vidrio_id}
-                    onChange={(e) => updateDetalle(indice, { vidrio_id: e.target.value, panel: null, pelicula_seguridad: false })}
-                    className="rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 sm:text-sm px-3 py-2 border disabled:bg-gray-100"
-                  >
-                    <option value="">Vidrio</option>
-                    <option value="cuatro_laterales">Cuatro laterales</option>
-                    {catalogos?.vidrios.map((vidrio) => (
-                      <option key={vidrio.id} value={vidrio.id}>{vidrio.label}</option>
-                    ))}
-                  </select>
-
-                  {paneles.length > 0 ? (
-                    <select
-                      required
-                      disabled={campoDeshabilitado}
-                      value={detalle.panel || ''}
-                      onChange={(e) => updateDetalle(indice, { panel: e.target.value || null })}
-                      className="rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 sm:text-sm px-3 py-2 border disabled:bg-gray-100"
-                    >
-                      <option value="">Panel</option>
-                      {paneles.map((panel) => (
-                        <option key={panel} value={panel}>{panel}</option>
-                      ))}
-                    </select>
-                  ) : (
-                    ['cuatro_laterales', 'laterales_delanteros', 'laterales_traseros'].includes(detalle.vidrio_id) ?
-                    <select aria-label="Película de seguridad" value={detalle.pelicula_seguridad ? 'si' : 'no'} onChange={e => updateDetalle(indice, { pelicula_seguridad: e.target.value === 'si' })} className="rounded-md border border-gray-300 px-3 py-2 text-sm">
-                      <option value="no">Sin película de seguridad</option>
-                      <option value="si">Con película (+{detalle.vidrio_id === 'cuatro_laterales' ? '$200.000' : '$100.000'})</option>
-                    </select> : <div className="hidden md:block" />
-                  )}
-
-                  <select
-                    required
-                    disabled={campoDeshabilitado}
-                    value={detalle.tecnologia_id}
-                    onChange={(e) => updateDetalle(indice, { tecnologia_id: e.target.value })}
-                    className="rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 sm:text-sm px-3 py-2 border disabled:bg-gray-100"
-                  >
-                    <option value="">Tecnología</option>
-                    {catalogos?.tecnologias.map((tecnologia) => (
-                      <option key={tecnologia.id} value={tecnologia.id}>{tecnologia.label}</option>
-                    ))}
-                  </select>
-
-                  <select
-                    required
-                    disabled={campoDeshabilitado}
-                    value={detalle.opacidad_id}
-                    onChange={(e) => updateDetalle(indice, { opacidad_id: e.target.value })}
-                    className="rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 sm:text-sm px-3 py-2 border disabled:bg-gray-100"
-                  >
-                    <option value="">Opacidad</option>
-                    {catalogos?.opacidades.map((opacidad) => (
-                      <option key={opacidad.id} value={opacidad.id}>{opacidad.label}</option>
-                    ))}
-                  </select>
-
-                  <div className="flex gap-2">
-                    <select onFocus={()=>void actualizarInstaladores()}
-                      required
-                      disabled={campoDeshabilitado}
-                      value={detalle.instalador_id}
-                      onChange={(e) => updateDetalle(indice, { instalador_id: e.target.value })}
-                      className="flex-1 rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 sm:text-sm px-3 py-2 border disabled:bg-gray-100"
-                    >
-                      <option value="">Seleccionar instalador</option>
-                      {catalogos?.instaladores.filter(i=>i.vidrios?.includes(detalle.vidrio_id)).map((instalador) => (
-                        <option key={instalador.id} value={instalador.id}>{instalador.label}</option>
-                      ))}
-                    </select>
-                    <button
-                      type="button"
-                      disabled={detalles.length === 1 || campoDeshabilitado}
-                      onClick={() => {
-                        setDetalles((prev) => prev.filter((_, i) => i !== indice))
-                        limpiarResumen()
-                      }}
-                      className="px-2 text-red-600 disabled:text-gray-300"
-                    >
-                      -
-                    </button>
+                <article key={indice} className="rounded-xl border border-gray-200 p-4 bg-slate-50/40">
+                  <div className="flex items-center justify-between gap-3 mb-3">
+                    <p className="text-sm font-medium text-gray-900">Vidrio {indice + 1}</p>
+                    <button type="button" disabled={detalles.length === 1 || campoDeshabilitado} onClick={() => { setDetalles((prev) => prev.filter((_, i) => i !== indice)); limpiarResumen() }} className="text-sm text-red-700 disabled:text-gray-300">Quitar</button>
                   </div>
-                </div>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <label className="text-sm">Vidrio
+                      <select required disabled={campoDeshabilitado} value={detalle.vidrio_id} onChange={(e) => updateDetalle(indice, { vidrio_id: e.target.value, panel: null })} className="mt-1 block w-full rounded-md border-gray-300 px-3 py-2 border disabled:bg-gray-100">
+                        <option value="">Seleccionar</option>
+                        <option value="cuatro_laterales">Cuatro laterales</option>
+                        {catalogos?.vidrios.map((vidrio) => <option key={vidrio.id} value={vidrio.id}>{vidrio.label}</option>)}
+                      </select>
+                    </label>
+                    <label className="text-sm">Producto solicitado
+                      <select disabled={campoDeshabilitado} value={detalle.producto_solicitado || ''} onChange={(e) => updateDetalle(indice, { producto_solicitado: e.target.value })} className="mt-1 block w-full rounded-md border-gray-300 px-3 py-2 border disabled:bg-gray-100">
+                        <option value="">Catálogo QR</option>
+                        {catalogos?.productos?.map((p) => <option key={p.id} value={p.label}>{p.label}</option>)}
+                      </select>
+                    </label>
+                    {paneles.length > 0 && <label className="text-sm">Panel
+                      <select required disabled={campoDeshabilitado} value={detalle.panel || ''} onChange={(e) => updateDetalle(indice, { panel: e.target.value || null })} className="mt-1 block w-full rounded-md border-gray-300 px-3 py-2 border disabled:bg-gray-100">
+                        <option value="">Seleccionar</option>
+                        {paneles.map((panel) => <option key={panel} value={panel}>{panel}</option>)}
+                      </select>
+                    </label>}
+                    <label className="text-sm md:col-span-2">Material a instalar
+                      <select required disabled={campoDeshabilitado} value={detalle.pieza_id || ''} onChange={(e) => updateDetalle(indice, { pieza_id: e.target.value })} className="mt-1 block w-full rounded-md border-gray-300 px-3 py-2 border disabled:bg-gray-100">
+                        <option value="">Seleccionar pieza exhibida</option>
+                        {(catalogos?.piezas_exhibidas || []).map((p) => <option key={p.id} value={p.id}>{p.etiqueta}</option>)}
+                      </select>
+                    </label>
+                    <div className="text-sm">
+                      <p className="text-gray-500">Tecnología real</p>
+                      <p className="mt-1 px-3 py-2 border border-gray-200 rounded-md bg-gray-50 min-h-[42px]">{(catalogos?.tecnologias||[]).find(t=>t.id===detalle.tecnologia_id)?.label || 'Se define con el material'}</p>
+                    </div>
+                    <div className="text-sm">
+                      <p className="text-gray-500">Opacidad</p>
+                      <p className="mt-1 px-3 py-2 border border-gray-200 rounded-md bg-gray-50 min-h-[42px]">{detalle.opacidad_id ? `${detalle.opacidad_id}%` : 'Se define con el material'}</p>
+                    </div>
+                    {['cuatro_laterales', 'laterales_delanteros', 'laterales_traseros'].includes(detalle.vidrio_id) && <label className="text-sm">Película de seguridad
+                      <select value={detalle.pelicula_seguridad ? 'si' : 'no'} disabled={!!detalle.pieza_id || campoDeshabilitado} onChange={e => updateDetalle(indice, { pelicula_seguridad: e.target.value === 'si' })} className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 disabled:bg-gray-100">
+                        <option value="no">Sin película de seguridad</option>
+                        <option value="si">Con película de seguridad</option>
+                      </select>
+                    </label>}
+                    <label className="text-sm">Instalador
+                      <select onFocus={()=>void actualizarInstaladores()} required disabled={campoDeshabilitado} value={detalle.instalador_id} onChange={(e) => updateDetalle(indice, { instalador_id: e.target.value })} className="mt-1 block w-full rounded-md border-gray-300 px-3 py-2 border disabled:bg-gray-100">
+                        <option value="">Seleccionar</option>
+                        {catalogos?.instaladores.filter(i=>i.vidrios?.includes(detalle.vidrio_id)).map((instalador) => <option key={instalador.id} value={instalador.id}>{instalador.label}</option>)}
+                      </select>
+                    </label>
+                  </div>
+                  <div className="mt-2 text-xs text-gray-500 space-y-1">
+                    {precioPendiente && <p>Producto solicitado sin tarifa automática; confirma el valor final.</p>}
+                    {!((catalogos?.piezas_exhibidas||[]).length) && <p>No hay material exhibido disponible en esta sede. <a className="text-blue-700 underline" href="/inventario">Ir a Inventario</a></p>}
+                    {detalle.pieza_id && (catalogos?.piezas_exhibidas||[]).find(p=>p.id===detalle.pieza_id)?.saldo_cm == null && <p>Pieza con saldo desconocido.</p>}
+                  </div>
+                </article>
               )
             })}
           </div>
         </section>
-
         <section className="border-t border-gray-200 pt-6">
           <h4 className="text-sm font-semibold text-gray-900 mb-3">Fecha y observaciones</h4>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -608,7 +614,7 @@ export default function InstalacionForm({ onCancel, recepcion }: { onCancel?: ()
           <dl className="mt-4 grid grid-cols-1 md:grid-cols-2 gap-3 text-sm">
             <div>
               <dt className="font-medium text-gray-700">Cliente</dt>
-              <dd className="text-gray-900">{preview.cliente.nombre} - {preview.cliente.documento}</dd>
+              <dd className="text-gray-900">{preview.cliente.nombre}</dd>
             </div>
             <div>
               <dt className="font-medium text-gray-700">Vehículo</dt>

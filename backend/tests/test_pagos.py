@@ -34,17 +34,17 @@ class PagosTests(TestCase):
   self.assertEqual(self.c.post(self.cfg+'/tarifas',headers=self.h,json=self.tarifa|{'desde':'2026-01-03','diario_cop':40000}).status_code,200)
   self.corte();p=self.lista()[0]['pagos'][0];self.assertEqual(p['total_cop'],73333)
   self.assertEqual(p['detalle']['lineas'][1]['concepto'],'Festivo remunerado')
- def test_owner_solo_recibe_aprobados_y_pago_unico(self):
-  self.dia();id=self.corte();self.assertEqual(self.lista(self.owner),[])
+ def test_owner_solo_lectura_y_pago_unico_por_direccion(self):
+  self.dia();id=self.corte();self.assertEqual(self.c.get(self.url+'/cortes',headers=self.owner).status_code,403)
   item=self.lista()[0]['pagos'][0]['id'];ruta=self.url+f'/items/{item}/pagar'
   pago={'fecha':'2026-01-15','referencia':'TEST123','comprobante':base64.b64encode(b'%PDF-test').decode()}
-  self.assertEqual(self.c.post(ruta,headers=self.owner,json=pago).status_code,409)
+  self.assertEqual(self.c.post(ruta,headers=self.h,json=pago).status_code,409)
   self.assertEqual(self.c.post(self.url+f'/cortes/{id}/aprobar',headers=self.owner).status_code,403)
-  self.aprobar(id);self.assertEqual(len(self.lista(self.owner)),1)
-  self.assertEqual(self.c.post(ruta,headers=self.h,json=pago).status_code,403)
-  self.assertEqual(self.c.post(ruta,headers=self.owner,json=pago|{'comprobante':base64.b64encode(b'<html>bad').decode()}).status_code,422)
-  self.assertEqual(self.c.post(ruta,headers=self.owner,json=pago).status_code,200)
-  self.assertEqual(self.c.post(ruta,headers=self.owner,json=pago).status_code,409)
+  self.aprobar(id)
+  self.assertEqual(self.c.post(ruta,headers=self.owner,json=pago).status_code,403)
+  self.assertEqual(self.c.post(ruta,headers=self.h,json=pago|{'comprobante':base64.b64encode(b'<html>bad').decode()}).status_code,422)
+  self.assertEqual(self.c.post(ruta,headers=self.h,json=pago).status_code,200)
+  self.assertEqual(self.c.post(ruta,headers=self.h,json=pago).status_code,409)
   proof=self.c.get(self.url+f'/items/{item}/comprobante',headers=self.h);self.assertEqual(proof.content,b'%PDF-test');self.assertEqual(proof.headers['cache-control'],'no-store')
   self.assertEqual(self.c.get(self.url+f'/items/{item}/comprobante',headers=self.admin).status_code,403)
  def test_solapamiento_y_cancelacion(self):

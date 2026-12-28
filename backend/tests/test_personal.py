@@ -36,10 +36,12 @@ class PersonalTests(GerenciaTests):
   self.assertEqual(r.status_code,422)
  def test_administrador_no_ve_datos_privados_ni_archivos(self):
   p=self.activar(self.perfil());ruta=self.url+'/empleados/'+p['id']
+  permiso=patch('app.api.v1.personal.acceso_sede',side_effect=lambda e,r,s,c:s=='el-carmen')
+  permiso.start();self.addCleanup(permiso.stop)
   self.email='sernapolarizadosibague.1@gmail.com';h={'X-Rol':'administrador','X-Sede':'el-carmen'}
   r=self.c.get(ruta,headers=h);self.assertEqual(r.status_code,200,r.text)
   for key in ['datos','documento','eps','grupo_sanguineo','archivos','faltantes']:self.assertNotIn(key,r.json())
-  self.assertEqual(self.c.get(ruta+'/archivos/foto',headers=h).status_code,200)
+  self.assertEqual(self.c.get(ruta+'/archivos/foto',headers=h).status_code,403)
   self.assertEqual(self.c.get(ruta+'/archivos/contrato',headers=h).status_code,403)
   self.assertEqual(self.c.put(ruta+'/ficha',headers=h,json={'revision':p['revision'],'motivo':'Intrusión'}).status_code,403)
   self.assertEqual(self.c.get(ruta,headers=h|{'X-Sede':'mirolindo'}).status_code,403)
@@ -121,14 +123,14 @@ class PersonalTests(GerenciaTests):
   with patch('app.db.session.engine',self.bind),patch('app.core.auth.sedes_instalador_aprobado',return_value=[]):
    self.assertFalse(acceso_sede(email,'administrador','el-carmen',settings))
    p=self.activar(p)
-   self.assertTrue(acceso_sede(email,'administrador','el-carmen',settings))
+   self.assertFalse(acceso_sede(email,'administrador','el-carmen',settings))
    self.assertFalse(acceso_sede(email,'administrador','cali',settings))
    self.assertFalse(acceso_sede(email,'gerencia','el-carmen',settings))
-   profiles=accesos_identidad(identity,settings)['perfiles'];self.assertEqual([p['rol'] for p in profiles],['administrador'])
+   profiles=accesos_identidad(identity,settings)['perfiles'];self.assertEqual(profiles,[])
    r=self.c.put(self.base+'/empleados/'+p['id'],headers=self.h,json=self.payload|{'nombre':p['nombre'],'email':'nuevo@example.test','revision':p['revision'],'motivo':'Cambio autorizado de correo'})
    self.assertEqual(r.status_code,200,r.text)
    self.assertFalse(acceso_sede(email,'administrador','el-carmen',settings))
-   self.assertTrue(acceso_sede('nuevo@example.test','administrador','el-carmen',settings))
+   self.assertFalse(acceso_sede('nuevo@example.test','administrador','el-carmen',settings))
    r=self.c.put(self.url+'/empleados/'+p['id']+'/estado',headers=self.h,json={'revision':r.json()['revision'],'activo':False,'motivo':'Retirar acceso'})
    self.assertEqual(r.status_code,200,r.text)
    self.assertFalse(acceso_sede('nuevo@example.test','administrador','el-carmen',settings))
@@ -151,10 +153,12 @@ class PersonalTests(GerenciaTests):
   with Image.open(BytesIO(preview)) as im:self.assertLessEqual(max(im.size),256)
   self.assertEqual(self.c.get(path+'/archivos/foto',headers=self.h).content,original)
   self.assertTrue(response['catalogo']['gerente'])
+  permiso=patch('app.api.v1.personal.acceso_sede',side_effect=lambda e,r,s,c:s=='el-carmen')
+  permiso.start();self.addCleanup(permiso.stop)
   self.email='sernapolarizadosibague.1@gmail.com'
   h={'X-Rol':'administrador','X-Sede':'el-carmen'}
   own=self.c.get(self.url+'/empleados',headers=h).json()['empleados'][0]
-  self.assertIn('foto_mini',own);self.assertNotIn('datos',own)
+  self.assertNotIn('foto_mini',own);self.assertNotIn('datos',own)
   self.assertNotIn('archivos',own);self.assertNotIn('faltantes',own)
   self.assertEqual(self.c.get(self.url+'/empleados',headers=h|{'X-Sede':'cali'}).status_code,403)
  def test_gerencia_cambia_correo_instalador_activo_con_historial(self):

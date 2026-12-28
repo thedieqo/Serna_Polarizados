@@ -40,7 +40,12 @@ def sedes_perfil(email, rol, settings, roles=None):
 
 
 def puede_usar_ruta(rol, metodo, ruta):
-    if ruta=='/api/v1/caja' or ruta.startswith('/api/v1/caja/'):
+    if rol=='propietario':
+        return metodo=='GET' and (ruta.startswith('/api/v1/inventario/') or ruta in (
+            '/api/v1/finanzas/resumen','/api/v1/instalaciones/ventas/resumen','/api/v1/operacion/informe','/api/v1/operacion/envios'))
+    if ruta.startswith('/api/v1/operacion/'):
+        return rol in ('gerencia','administrador','propietario')
+    if ruta=='/api/v1/caja'  or ruta.startswith('/api/v1/caja/'):
         return rol in ('gerencia','administrador')
     if ruta.startswith('/api/v1/instalaciones/operacion/'):
         return rol=='administrador' and metodo in ('GET','PUT')
@@ -54,7 +59,7 @@ def puede_usar_ruta(rol, metodo, ruta):
         return rol in ('gerencia','call_center') or (rol=='administrador' and metodo in ('GET','PUT','POST'))
     if ruta == '/api/v1/pagos' or ruta.startswith('/api/v1/pagos/'):
         if rol=='gerencia':
-            return not ruta.endswith('/pagar')
+            return True
         if rol=='propietario':
             return (metodo=='GET' and (ruta=='/api/v1/pagos/cortes' or (ruta.startswith('/api/v1/pagos/items/') and ruta.endswith('/comprobante')))) or (metodo=='POST' and ruta.startswith('/api/v1/pagos/items/') and ruta.endswith('/pagar'))
         return rol=='administrador' and ((metodo=='GET' and ruta in ('/api/v1/pagos/empleados','/api/v1/pagos/asistencias')) or (metodo=='PUT' and ruta=='/api/v1/pagos/asistencias'))

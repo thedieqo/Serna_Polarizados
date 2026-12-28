@@ -20,6 +20,29 @@ export interface TarifasResponse {
   reglas_pendientes: string[];
 }
 
+export interface ProductoCatalogo {
+  id: string;
+  label: string;
+  tipo: 'polarizado' | 'pelicula' | 'servicio';
+  tecnologia_id?: string | null;
+  material?: 'polarizado' | 'pelicula_seguridad' | null;
+  tarifable: boolean;
+}
+
+export interface PiezaExhibida {
+  id: string;
+  sku: string;
+  caja: number;
+  parte: number;
+  ancho_mm: number;
+  saldo_cm: number | null;
+  estado: string;
+  tecnologia_id: string;
+  opacidad_id: string;
+  material: string;
+  etiqueta: string;
+}
+
 export interface CatalogosResponse {
   servicio: string;
   tecnologias: CatalogoItem[];
@@ -28,6 +51,8 @@ export interface CatalogosResponse {
   tipos_factura: CatalogoItem[];
   vidrios: CatalogoItem[];
   tarifas: TarifasResponse;
+  productos?: ProductoCatalogo[];
+  piezas_exhibidas?: PiezaExhibida[];
 }
 
 export interface SchemaStatusResponse {

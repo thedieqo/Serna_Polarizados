@@ -11,7 +11,7 @@ from app.api.v1.mi_trabajo import Confirmacion
 from app.schemas.registro_instalacion import RegistroInstalacionCreate
 from app.services.registro_instalacion import guardar_registro
 from app.services.ventas import resumen_ventas
-from test_registro_persistence import _payload, _seed_catalogos
+from test_registro_persistence import _payload, _seed_catalogos, asignar_material
 
 class TrabajoTests(TestCase):
     def setUp(self):
@@ -24,7 +24,7 @@ class TrabajoTests(TestCase):
         self.db.execute(insert(trabajadores).values(id='uno',nombre='Trabajador Uno',email='uno@example.com',activo=True,aprobado_por='gerente@example.com'))
         self.db.execute(insert(trabajadores).values(id='dos',nombre='Trabajador Dos',email='dos@example.com',activo=True,aprobado_por='gerente@example.com'))
         self.db.commit()
-        self.venta=guardar_registro(self.db,RegistroInstalacionCreate(**_payload())).instalacion_id
+        data=asignar_material(self.db,_payload()); self.venta=guardar_registro(self.db,RegistroInstalacionCreate(**data)).instalacion_id
     def tearDown(self): self.db.close();self.engine.dispose()
     def solicitud(self,slot='0:unico',**kw):
         return Confirmacion(id=uuid4(),instalacion_id=self.venta,vidrios=[{'slot':slot,'metros':'1.55',**kw}])
@@ -101,13 +101,21 @@ class TrabajoTests(TestCase):
 
     def test_confirmacion_con_saldo_pendiente_no_duplica_consumo(self):
         from app.services.inventario import consultar
-        self.db.execute(update(inventario).values(disponible_cm=None));self.db.commit()
-        p=self.solicitud(metros='3.00')
+        # saldo desconocido: la pieza conserva saldo_cm None y no se inventa agregado
+        from app.db.registro_tables import material_piezas,material_eventos
+        s=self.db.execute(select(instalaciones.c.desglose_precios).where(instalaciones.c.id==self.venta)).scalar_one()
+        pieza=s['plan_vidrios'][0]['pieza_id']
+        from app.db.registro_tables import material_piezas as mp
+        sku=self.db.execute(select(mp.c.sku).where(mp.c.id==pieza)).scalar_one()
+        self.db.execute(update(inventario).where(inventario.c.sku==sku).values(disponible_cm=None))
+        self.db.execute(update(material_piezas).where(material_piezas.c.id==pieza).values(inicial_cm=None,saldo_cm=None));self.db.commit()
+        p=self.solicitud(metros='3.00', pieza_id=pieza)
         self.ejecutar(p)
         self.assertTrue(self.ejecutar(p)['repetido'])
-        item=next(i for i in consultar(self.db)['items'] if i['sku']=='ultra_hd:35:polarizado')
-        self.assertIsNone(item['disponible_m'])
-        self.assertEqual(item['consumido_m'],3)
+        fila=self.db.execute(select(material_piezas.c.saldo_cm).where(material_piezas.c.id==pieza)).scalar_one()
+        self.assertIsNone(fila)
+        evs=self.db.execute(select(func.count()).select_from(material_eventos).where(material_eventos.c.pieza_id==pieza, material_eventos.c.tipo=='consumo')).scalar_one()
+        self.assertEqual(evs,1)
 
     def test_corte_historico_instaladores_no_cambia_ventas_diciembre(self):
         from datetime import date
@@ -125,16 +133,15 @@ class TrabajoTests(TestCase):
 
 class TrabajoConPiezaTests(TrabajoTests):
     def test_pieza_idempotencia_y_saldo_legacy(self):
-        from app.api.v1.materiales import Ingreso
-        from app.services.materiales import ingresar
         from app.db.registro_tables import material_piezas, material_eventos
-        ingresar(self.db,Ingreso(id=uuid4(),sku='ultra_hd:35:polarizado',cantidad=1,ancho_m='1.5',tipo='entero',partes=['1.5'],largo_m=30,abierto=True),'admin')
-        pieza=self.db.scalar(select(material_piezas.c.id))
-        self.db.execute(update(inventario).where(inventario.c.sku=='ultra_hd:35:polarizado').values(disponible_cm=0));self.db.commit()
+        s=self.db.execute(select(instalaciones.c.desglose_precios).where(instalaciones.c.id==self.venta)).scalar_one()
+        pieza=s['plan_vidrios'][0]['pieza_id']
+        self.db.execute(update(inventario).where(inventario.c.sku=='ultra_hd:35:polarizado').values(disponible_cm=None))
+        self.db.execute(update(material_piezas).where(material_piezas.c.id==pieza).values(inicial_cm=3000,saldo_cm=3000));self.db.commit()
         p=self.solicitud(pieza_id=pieza)
         self.ejecutar(p);self.assertTrue(self.ejecutar(p)['repetido'])
-        self.assertEqual(self.db.scalar(select(material_piezas.c.saldo_cm)),2845)
-        self.assertEqual(self.db.scalar(select(func.count()).select_from(material_eventos).where(material_eventos.c.tipo=='consumo')),1)
+        self.assertEqual(self.db.scalar(select(material_piezas.c.saldo_cm).where(material_piezas.c.id==pieza)),2845)
+        self.assertEqual(self.db.scalar(select(func.count()).select_from(material_eventos).where(material_eventos.c.tipo=='consumo',material_eventos.c.pieza_id==pieza)),1)
 
 class ReglaFijosTests(TestCase):
     setUp=TrabajoTests.setUp

@@ -46,7 +46,7 @@ class Material(BaseModel):
  nombre:str=Field(min_length=2,max_length=80)
  opacidad:int=Field(ge=0,le=100)
  material:Literal['polarizado','pelicula_seguridad']
-@router.post('/catalogo',dependencies=[Depends(administrador),Depends(require_write_access)])
+@router.post('/catalogo',dependencies=[Depends(require_write_access)])
 def catalogo(p:Material,db=Depends(get_db)):
  import hashlib
  nombre=' '.join(p.nombre.split())
