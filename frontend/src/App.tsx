@@ -46,7 +46,7 @@ const navItems: Array<{ id: Tab; label: string }> = [
 
 function AppShell(){
  const {loading,authorized,email,rol}=useAuth()
- if(loading)return <div className="min-h-screen bg-slate-50" aria-busy="true"><header className="bg-white border-b border-slate-200"><div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6"><h1 className="text-xl font-bold">Serna Polarizados</h1></div></header><main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8"><p role="status" className="text-sm text-slate-500">Recuperando tu espacio…</p></main></div>
+ if(loading)return <div className="min-h-screen bg-slate-50" aria-busy="true"><header className="bg-white border-b border-slate-200"><div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6"><h1 className="text-xl font-bold">BlackPol</h1></div></header><main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8"><p role="status" className="text-sm text-slate-500">Recuperando tu espacio…</p></main></div>
  if(!authorized)return <LoginScreen/>
  return <Workspace key={`${email}:${rol}`}/>
 }
@@ -73,10 +73,10 @@ function Workspace() {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="owner-header-row flex flex-col sm:flex-row sm:justify-between sm:items-center py-4 sm:py-6 gap-2">
             <div className="flex items-center gap-3">
-              <img src="/serna-logo.jpg" alt="Logotipo Serna Polarizados" className="h-10 w-10 rounded-lg object-contain shrink-0" />
+              <img src="/blackpol-icon.svg" alt="Logotipo BlackPol" className="h-10 w-10 rounded-lg object-contain shrink-0" />
               <div>
-                <h1 className="text-xl sm:text-2xl font-bold text-slate-900">Serna Polarizados</h1>
-                {!['propietario','gerencia'].includes(rol||'')&&<p className="text-xs sm:text-sm text-slate-500">{rol==='mantenimiento'?'Mantenimiento · Espacio privado':rol==='propietario'?'Soy Serna · Todas las sedes':`${sedes.find(s => s.id === sessionStorage.getItem('serna-sede'))?.nombre} · ${rol}`}</p>}
+                <h1 className="text-xl sm:text-2xl font-bold text-slate-900">BlackPol</h1>
+                {!['propietario','gerencia'].includes(rol||'')&&<p className="text-xs sm:text-sm text-slate-500">{rol==='mantenimiento'?'Mantenimiento · Espacio privado':rol==='propietario'?'Propietario · Todas las sedes':`${sedes.find(s => s.id === sessionStorage.getItem('serna-sede'))?.nombre} · ${rol}`}</p>}
               </div>
             </div>
             <div className="flex items-center gap-3">

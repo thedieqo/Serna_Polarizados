@@ -1,7 +1,7 @@
 import {cuentaPruebas} from '../lib/accesoInicial'
 import {useAuth} from '../context/AuthContext'
 import PortalAcceso from './acceso/PortalAcceso'
-const nombres:Record<string,string>={gerencia:'Gerencia',propietario:'Soy Serna',administrador:'Administrador',instalador:'Instalador',call_center:'Call center',mantenimiento:'Mantenimiento'}
+const nombres:Record<string,string>={gerencia:'Gerencia',propietario:'Propietario',administrador:'Administrador',instalador:'Instalador',call_center:'Call center',mantenimiento:'Mantenimiento'}
 export default function LoginScreen(){
  const {loading,configured,session,email,error,perfiles,signIn,signOut,entrar,reintentar}=useAuth()
  return <PortalAcceso>

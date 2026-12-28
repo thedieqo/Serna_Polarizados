@@ -1,5 +1,5 @@
 """
-Configuración del proyecto Serna Polarizados - T-002
+Configuración del proyecto BlackPol - T-002
 ====================================================
 
 Conceptos para aprender:
@@ -33,7 +33,7 @@ class Settings(BaseSettings):
     POSTGRES_DB: Optional[str] = None
 
     # Configuración de la aplicación
-    APP_NAME: str = "Serna Polarizados API"
+    APP_NAME: str = "BlackPol API"
     APP_VERSION: str = "0.1.0"
     DEBUG: bool = True
 

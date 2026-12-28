@@ -18,7 +18,7 @@ from app.core.auth import require_sede, require_role_access
 from app.core.config import settings
 
 app = FastAPI(
-    title="Serna Polarizados API",
+    title="BlackPol API",
     description="Sistema de gestión de instalaciones, clientes, vehículos e inventario",
     version="0.3.1",
 )
@@ -45,7 +45,7 @@ def root():
     """
     Comprobación de salud sin datos personales.
     """
-    return {"status": "ok", "service": "Serna Polarizados API"}
+    return {"status": "ok", "service": "BlackPol API"}
 
 
 # La sesión solo devuelve la identidad propia; el resto exige identidad verificada, sede y permiso del perfil.

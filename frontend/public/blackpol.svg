@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180">
+<style>
+#arm,#film{animation:apply 4.6s linear infinite}
+#film{transform-origin:114px 0;animation-name:tint}
+@keyframes apply{0%,12%,100%{transform:translateX(0)}60%,78%{transform:translateX(94px)}}
+@keyframes tint{0%,12%,100%{transform:scaleX(.02)}60%,78%{transform:scaleX(1)}}
+@media(prefers-reduced-motion:reduce){#arm,#film{animation:none}#arm{transform:translateX(94px)}}
+#fore{animation:reach 4.6s linear infinite}
+@keyframes reach{0%,12%,100%{d:path("M74 105 L110 133 L109 79")}60%,78%{d:path("M74 105 L142 105 L203 79")}}
+@media(prefers-reduced-motion:reduce){#fore{animation:none}}</style>
+<defs>
+<linearGradient id="glass" x2="1" y2="1"><stop stop-color="#b9e5ff"/><stop offset="1" stop-color="#597991"/></linearGradient>
+<linearGradient id="dark" x2="1" y2="1"><stop stop-color="#426380"/><stop offset="1" stop-color="#08121e"/></linearGradient>
+<clipPath id="frame"><path d="M114 121V38Q213 31 246 66L294 119Z"/></clipPath>
+</defs>
+<g clip-path="url(#frame)">
+<path fill="url(#glass)" d="M110 25H300V125H110Z"/>
+<rect id="film" x="114" width="182" height="125" fill="url(#dark)"/>
+<path stroke="#fff" opacity=".14" stroke-width="15" d="M222 24l-67 104m98-104-67 104"/>
+</g>
+<g fill="none" stroke="#adcae7" stroke-width="2" stroke-linecap="round"><path d="M103 160V31Q202 18 244 54L307 121Q311 126 306 129H104M123 143h25"/></g>
+<g fill="#172942" stroke="#e0edff" stroke-width="3" stroke-linejoin="round">
+<path d="M25 164l9-56q4-20 27-20h14q21 2 22 25l-2 51"/>
+<path d="M54 53q0-20 20-19t18 22l4 10-6 2q-1 16-14 12v9H60V72Z"/>
+<path d="M47 53q2-27 24-26 20 0 22 17h17v5Z"/>
+
+
+<g id="arm"><path d="M119 85h-9v-13h9l9-11v34Z" fill="#81cfed"/><path d="M128 57v43" stroke="#fff" stroke-width="5"/></g>
+</g>
+<path id="fore" stroke-linejoin="round" fill="none" d="M74 105 L142 105 L203 79" stroke="#e0edff" stroke-width="13" stroke-linecap="round"/></svg>
