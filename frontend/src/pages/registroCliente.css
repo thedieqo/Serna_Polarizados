@@ -18,7 +18,7 @@
     'Segoe UI',
     sans-serif;
 }
-.registro-cliente[data-oscuro='true'] {
+[data-tema='oscuro'] .registro-cliente {
   --papel: #121720;
   --tinta: #e8edf5;
   --gris: #b8c4d6;

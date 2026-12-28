@@ -1,3 +1,4 @@
+import SelectorTema from '../components/Tema'
 import {useState,useEffect,type FormEvent} from 'react'
 import api from '../services/api'
 import {supabase} from '../lib/supabase'
@@ -34,7 +35,7 @@ export function PersonalQR(){
   const {error}=await supabase.auth.signInWithOAuth({provider:'google',options:{redirectTo:location.origin+'/',queryParams:{prompt:'select_account'}}})
   if(error)msg('No se pudo abrir Google.')
  }
- return <main className="bp-ops"><h2>Asistencia · {sedes.find(s=>s.id===sede)?.nombre}</h2>
+ return <main className="bp-ops"><div className="bp-tema-asistencia"><SelectorTema/></div><h2>Asistencia · {sedes.find(s=>s.id===sede)?.nombre}</h2>
  {listo?<><Marcacion sede={sede}/><button onClick={async()=>{await supabase?.auth.signOut({scope:'local'});set(false)}}>Cambiar cuenta</button></>:<button onClick={entrar}>Ingresar con Google</button>}
  <p role="alert">{fallo}</p><a href="/" onClick={()=>sessionStorage.removeItem('qr-personal')}>Volver al portal</a></main>
 }

@@ -1,3 +1,4 @@
+import SelectorTema from './components/Tema'
 import CajaPage from './pages/CajaPage'
 import NuevaInstalacionPage from './pages/NuevaInstalacionPage'
 import './pages/propietario.css'
@@ -82,7 +83,8 @@ function Workspace() {
                 {!['propietario','gerencia'].includes(rol||'')&&<p className="text-xs sm:text-sm text-slate-500">{rol==='mantenimiento'?'Mantenimiento · Espacio privado':rol==='propietario'?'Propietario · Todas las sedes':`${sedes.find(s => s.id === sessionStorage.getItem('serna-sede'))?.nombre} · ${rol}`}</p>}
               </div>
             </div>
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-3 min-w-0 break-all">
+              <SelectorTema />
               {!['propietario','gerencia'].includes(rol||'')&&<span className="text-xs text-slate-600">{email}</span>}{!['gerencia','mantenimiento','propietario'].includes(rol||'')&&<button className="text-xs text-blue-700" onClick={abrirSoporte}>Contacta a Dirección General</button>}
               <button
                 type="button"

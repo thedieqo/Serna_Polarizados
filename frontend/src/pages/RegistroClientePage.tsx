@@ -1,3 +1,4 @@
+import SelectorTema from '../components/Tema'
 import GarantiaQR from '../components/GarantiaQR'
 import { sedes } from '../lib/sedes'
 import { useEffect, useRef, useState } from 'react'
@@ -105,9 +106,6 @@ export default function RegistroClientePage() {
       pendiente.current = false
     }
   }
-  const [oscuro, tema] = useState(
-    () => localStorage.getItem('bp-registro') === 'oscuro',
-  )
   const grupos = ['Polarizado', 'Película', 'Otros'].map((nombre) => ({
     nombre,
     items: catalogo.filter(
@@ -115,7 +113,7 @@ export default function RegistroClientePage() {
     ),
   }))
   return (
-    <main className="registro-cliente" data-oscuro={oscuro}>
+    <main className="registro-cliente">
       <header>
         <strong>
           <svg width="30" height="24" viewBox="0 0 30 24" aria-hidden="true">
@@ -137,27 +135,7 @@ export default function RegistroClientePage() {
             {garantia ? 'Volver al registro' : 'Garantía'}
           </button>
         )}
-        <button
-          type="button"
-          aria-label={oscuro ? 'Usar tema claro' : 'Usar tema oscuro'}
-          onClick={() => {
-            localStorage.setItem('bp-registro', oscuro ? 'claro' : 'oscuro')
-            tema(!oscuro)
-          }}
-        >
-          <svg
-            width="20"
-            height="20"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.6"
-            aria-hidden="true"
-          >
-            <circle cx="12" cy="12" r="9" />
-            <path fill="currentColor" d="M12 3a9 9 0 0 0 0 18Z" />
-          </svg>
-        </button>
+        <SelectorTema />
       </header>
       <div className="registro-cuerpo">
         <aside>

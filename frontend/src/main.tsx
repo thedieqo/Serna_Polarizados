@@ -1,3 +1,4 @@
+import './components/Tema'
 import React from 'react'
 import ReactDOM from 'react-dom/client'
 if(location.pathname==='/asistencia')sessionStorage.setItem('qr-personal',new URLSearchParams(location.search).get('sede')||'')
