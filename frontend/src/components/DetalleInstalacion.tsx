@@ -1,3 +1,4 @@
+import {Archivos} from './Evidencias'
 import CobroResumen from './CobroResumen'
 import type {InstalacionDetalle} from '../types/instalacion'
 function formatearFecha(fecha: string): string {
@@ -27,7 +28,7 @@ export default function DetalleInstalacion({detalle,onClose}:{detalle:Instalacio
             <div>
               <h3 className="text-lg font-semibold text-gray-900">Detalle de instalación SP{detalle.id}</h3>
               <p className="text-sm text-gray-500 mt-1">
-                {detalle.cliente_nombre} · {detalle.cliente_documento} · {detalle.vehiculo_placa}
+                {detalle.cliente_nombre} · {detalle.vehiculo_placa}
               </p>
             </div>
             <button
@@ -39,13 +40,14 @@ export default function DetalleInstalacion({detalle,onClose}:{detalle:Instalacio
             </button>
           </div>
 
+          <Archivos key={detalle.id} id={detalle.id}/>
           {detalle.desglose_precios?.recepcion_cliente&&<section className="mt-4"><h4 className="font-semibold">Registro original del cliente</h4><p>{detalle.desglose_precios.recepcion_cliente.productos.join(', ')}</p><p>Valor informado: {formatearCOP(detalle.desglose_precios.recepcion_cliente.total_cop)}</p></section>}
           {Boolean(detalle.desglose_precios?.servicios_adicionales?.length)&&<section className="mt-4"><h4 className="font-semibold">Servicios adicionales pendientes de ejecución</h4>{detalle.desglose_precios?.servicios_adicionales?.map(s=><p key={s.producto}>{s.producto} · Sin honorarios ni consumo registrados todavía.</p>)}</section>}
           <dl className="mt-4 grid grid-cols-1 md:grid-cols-2 gap-3 text-sm">
             <div><dt className="font-medium text-gray-700">Nombre del propietario</dt><dd>{detalle.cliente_nombre}</dd></div>
-            <div><dt className="font-medium text-gray-700">Cédula</dt><dd>{detalle.cliente_documento}</dd></div>
+            {detalle.cliente_documento&&<div><dt className="font-medium text-gray-700">Cédula</dt><dd>{detalle.cliente_documento}</dd></div>}
             <div><dt className="font-medium text-gray-700">Placa</dt><dd>{detalle.vehiculo_placa}</dd></div>
-            <div><dt className="font-medium text-gray-700">Correo electrónico</dt><dd>{detalle.cliente_email || 'No registrado'}</dd></div>
+            {detalle.cliente_email&&<div><dt className="font-medium text-gray-700">Correo electrónico</dt><dd>{detalle.cliente_email || 'No registrado'}</dd></div>}
             <div><dt className="font-medium text-gray-700">Teléfono</dt><dd>{detalle.cliente_telefono || 'No registrado'}</dd></div>
             <div><dt className="font-medium text-gray-700">Descripción / color</dt><dd>{detalle.vehiculo_descripcion || 'No registrado'}</dd></div>
             <div><dt className="font-medium text-gray-700">Tipo de factura</dt><dd>{detalle.tipo_factura === 'electronica' ? 'Electrónica' : detalle.tipo_factura === 'normal' ? 'Normal' : 'No registrado'}</dd></div>

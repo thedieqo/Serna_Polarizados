@@ -61,8 +61,9 @@ def recibir(payload:Recepcion,db=Depends(get_soporte_db)):
  return {"recibido":True}
 @router.get("/pendientes",dependencies=[Depends(require_role_access),Depends(require_admin_identity)])
 def pendientes(sede=Depends(require_sede),offset:int=Query(0,ge=0),db=Depends(get_soporte_db)):
- filas=db.execute(select(recepciones).where(recepciones.c.sede==sede,recepciones.c.instalacion_id.is_(None)).order_by(recepciones.c.created_at,recepciones.c.id).offset(offset).limit(21)).mappings().all()
- return {"registros":[dict(x) for x in filas[:20]],"hay_mas":len(filas)>20}
+ filas=db.execute(select(recepciones).where(recepciones.c.sede==sede,recepciones.c.instalacion_id.is_(None)).order_by(recepciones.c.created_at.desc(),recepciones.c.id).offset(offset).limit(21)).mappings().all()
+ permitidos={'tipo','nombre','vehiculo','placa','telefono','productos','total_cop','medios','motivo','vidrio','vidrios','descripcion'}
+ return {"registros":[dict(x,datos={k:v for k,v in x['datos'].items() if k in permitidos}) for x in filas[:20]],"hay_mas":len(filas)>20}
 
 @router.get('/catalogo-productos')
 def catalogo_productos_publico():

@@ -217,12 +217,13 @@ def en_proceso(offset:int=Query(0,ge=0),db:Session=Depends(get_db)):
  return {'hay_mas':len(filas)>20,'registros':[{'garantia':bool((v['desglose_precios'] or {}).get('orden_garantia')),'id':v['id'],'placa':v['placa'],'nombre':v['nombre'],'cobro':(v['desglose_precios'] or {}).get('cobro',{}),'revision':(v['desglose_precios'] or {}).get('revision_pagos',0),'pendientes':pendientes_orden(db,v)} for v in filas[:20]]}
 
 class PagosOperacion(BaseModel):
+ comprobante:str|None=Field(default=None,max_length=1200000)
  model_config=ConfigDict(extra='forbid')
  revision:int=Field(ge=0)
  pagos:list[PagoInput]=Field(min_length=1,max_length=20)
 
 @router.put('/operacion/{ident}/pagos',dependencies=[Depends(require_write_access)])
-def guardar_pago_operacion(ident:int,payload:PagosOperacion,db:Session=Depends(get_db),actor:str=Depends(require_admin_identity)):
+def guardar_pago_operacion(ident:int,payload:PagosOperacion,db:Session=Depends(get_db),actor:str=Depends(require_admin_identity),sede=Depends(require_sede)):
  v=db.execute(select(tabla_instalaciones).where(tabla_instalaciones.c.id==ident).with_for_update()).mappings().first()
  if not v:raise HTTPException(404,'Instalación no encontrada en esta sede.')
  if v['estado'] in ('anulado','finalizado'):raise HTTPException(409,'La instalación ya está cerrada.')
@@ -238,6 +239,15 @@ def guardar_pago_operacion(ident:int,payload:PagosOperacion,db:Session=Depends(g
  except ValueError as e:raise HTTPException(422,str(e))
  d['cobro']=dict(c,**nuevo);d['revision_pagos']=payload.revision+1
  d['historial_pagos']=d.get('historial_pagos',[])+[{'por':actor,'fecha':datetime.now(timezone.utc).isoformat(),'pagos':[p.model_dump() for p in payload.pagos]}]
+ if payload.comprobante:
+  if len(payload.pagos)!=1 or payload.pagos[0].medio!='transferencia':
+   raise HTTPException(422,'El comprobante requiere una transferencia individual.')
+  from app.api.v1.evidencias import imagen
+  from app.services.operacion import guardar
+  registro=d['historial_pagos'][-1]
+  guardar(db,sede,'soporte_pago',f"{ident}:{len(d['historial_pagos'])-1}",dict(
+      foto=imagen(payload.comprobante),monto=payload.pagos[0].monto_cop,fecha=registro['fecha']))
+  registro['soporte']=True
  from app.services.proceso import estado_por_condiciones
  estado=estado_por_condiciones(db,dict(v,desglose_precios=d))
  db.execute(update(tabla_instalaciones).where(tabla_instalaciones.c.id==ident).values(desglose_precios=d,estado=estado));db.commit()

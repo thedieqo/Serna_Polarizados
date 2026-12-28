@@ -101,3 +101,6 @@ app.include_router(operacion.router,prefix="/api/v1")
 
 from app.core.privacidad import proteger
 app.middleware('http')(proteger)
+
+from app.api.v1 import evidencias
+app.include_router(evidencias.router, prefix="/api/v1")

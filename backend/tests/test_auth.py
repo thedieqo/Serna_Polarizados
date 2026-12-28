@@ -310,6 +310,11 @@ class RoutingProtectionTests(TestCase):
             dependencias = [
                 dependencia.call for dependencia in route.dependant.dependencies
             ]
+            if route.path == "/api/v1/captura/{sede}/{ident}":
+                from app.core.auth import require_write_access
+                self.assertIn(require_write_access, dependencias)
+                self.assertEqual(route.methods, {"POST"})
+                continue
             if route.path.startswith("/api/v1/personal-qr/"):
                 from app.api.v1.operacion import personal
                 self.assertIn(personal, dependencias)

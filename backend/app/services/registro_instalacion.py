@@ -280,7 +280,15 @@ def guardar_registro(
                 payload=payload.model_copy(update={'cliente':payload.cliente.model_copy(update={
                     'documento':original['documento'],'email':original.get('email')})})
             if original.get('tipo')=='garantia':raise RegistroConflictError('RECEPCION_GARANTIA','Asigna esta solicitud desde el formulario de garantías.')
-            soportados = {'Polarizado High definition','Película High definition','Polarizado Ultra Hd','Película Ultra Hd','Polarizado Color Stable 3M','Película Color Stable 3M','Polarizado Ceramic IR 3M','Película Ceramic IR 3M'}
+            if len(original['productos']) == 1:
+                payload = payload.model_copy(update={'detalles': [
+                    d if d.producto_solicitado else d.model_copy(update={'producto_solicitado': original['productos'][0]})
+                    for d in payload.detalles]})
+            asignados = {d.producto_solicitado for d in payload.detalles if d.producto_solicitado}
+            if asignados.difference(original['productos']):
+                raise RegistroConflictError('PRODUCTO_QR','Confirma la tecnología seleccionada por el cliente.')
+            if payload.iniciar_proceso and payload.detalles and any(not d.producto_solicitado for d in payload.detalles):
+                raise RegistroConflictError('PRODUCTO_QR','Elige la tecnología de factura para cada vidrio.')
             if (payload.cliente.nombre != original['nombre'] or payload.cliente.documento != original['documento'] or not _same(payload.cliente.email, original['email']) or not _same(payload.cliente.telefono, original.get('telefono')) or (payload.cliente.contacto is not None and not _same(payload.cliente.contacto, original.get('telefono'))) or bool(payload.vehiculo.descripcion) or payload.vehiculo.placa != original['placa'] or payload.vehiculo.marca != original['vehiculo']):
                 raise RegistroConflictError('DATOS_CLIENTE','Los datos enviados por el cliente deben conservarse')
         referido = None
@@ -302,7 +310,7 @@ def guardar_registro(
             tipos={ (normalizar_producto(p) or {}).get('tipo') for p in productos }
             tipo = 'ambos' if 'polarizado' in tipos and 'pelicula' in tipos else 'polarizado' if 'polarizado' in tipos else 'pelicula_seguridad' if 'pelicula' in tipos else 'otros'
             db.execute(update(instalaciones).where(instalaciones.c.id==instalacion_id).values(tipo_servicio=tipo))
-            desglose['servicios_adicionales'] = [{'producto':p,'estado':'pendiente_ejecucion','honorarios_cop':None,'consumo':None} for p in original['productos'] if not (normalizar_producto(p) or {}).get('tarifable')]
+            desglose['servicios_adicionales'] = [{'producto':p,'estado':'pendiente_ejecucion','honorarios_cop':None,'consumo':None} for p in original['productos'] if p not in asignados and not (normalizar_producto(p) or {}).get('tarifable')]
             from app.services.proceso import estado_por_condiciones
             estado = estado_por_condiciones(db, {'id': instalacion_id, 'estado': 'en_proceso', 'desglose_precios': desglose})
             db.execute(update(instalaciones).where(instalaciones.c.id==instalacion_id).values(desglose_precios=desglose, estado=estado))

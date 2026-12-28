@@ -102,7 +102,7 @@ class RecepcionTests(TestCase):
   for rol in ['instalador','gerencia','propietario']:
    self.assertFalse(puede_usar_ruta(rol,'POST',ruta))
 
- def test_qr_completa_formulario_y_queda_en_proceso_sin_pago(self):
+ def preparar_instalador(self):
   from app.db.gerencia_tables import metadata as central,equipo
   from app.db.personal_tables import fichas
   from app.db.registro_tables import trabajadores
@@ -111,6 +111,9 @@ class RecepcionTests(TestCase):
   self.db.execute(insert(trabajadores).values(id=worker,nombre='Nuevo',email='nuevo@example.test',activo=True,aprobado_por='gerencia'))
   self.db.execute(insert(equipo).values(id=person,nombre='Nuevo',email='nuevo@example.test',perfil='instalador',sede='el-carmen',activo=True))
   self.db.execute(insert(fichas).values(empleado_id=person,estado='activo',datos={'capacidades':['Panorámicos']}));self.db.commit()
+  return worker
+ def test_qr_completa_formulario_y_queda_en_proceso_sin_pago(self):
+  worker=self.preparar_instalador()
   recibir(Recepcion(**self.datos),self.db)
   d=_payload()['detalles'][:1]; asignar_material(self.db,{'detalles':d}); d[0]['instalador_id']=worker
   p=self.payload().model_copy(update={'iniciar_proceso':True,'pagos':[], 'detalles':[DetalleVidrioInput(**x) for x in d]})
@@ -128,3 +131,23 @@ class RecepcionTests(TestCase):
   recibir(Recepcion(**(self.datos|{'sede':'mirolindo'})),self.db)
   self.assertEqual(pendientes('el-carmen',0,self.db)['registros'],[])
   self.assertEqual(len(pendientes('mirolindo',0,self.db)['registros']),1)
+
+class FlujoQRTests(TestCase):
+ def test_ingreso_con_material_distinto_y_datos_reservados(self):
+  caso=RecepcionTests()
+  caso.setUp()
+  self.addCleanup(caso.tearDown)
+  worker=caso.preparar_instalador()
+  recibir(Recepcion(**caso.datos),caso.db)
+  p=caso.payload().model_dump(mode='json')
+  p.update(pagos=[],iniciar_proceso=True,detalles=_payload()['detalles'][:1])
+  p['cliente'].update(documento='RESERVADO',email=None)
+  p['detalles'][0]['instalador_id']=worker
+  p['detalles'][0]['producto_solicitado']=caso.datos['productos'][0]
+  p=asignar_material(caso.db,p)
+  r=guardar_registro(caso.db,RegistroInstalacionCreate(**p),sede='el-carmen')
+  d=caso.db.scalar(select(instalaciones.c.desglose_precios).where(instalaciones.c.id==r.instalacion_id))
+  self.assertEqual(d['cobro']['saldo_cop'],320000)
+  self.assertEqual(d['plan_vidrios'][0]['producto_solicitado'],caso.datos['productos'][0])
+  self.assertTrue(d['plan_vidrios'][0]['pieza_id'])
+  self.assertEqual(pendientes('el-carmen',0,caso.db)['registros'],[])

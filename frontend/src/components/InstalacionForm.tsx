@@ -1,3 +1,4 @@
+import {FotosIngreso} from './Evidencias'
 import './instalacionForm.css'
 import type {RecepcionCliente} from '../pages/RecepcionesPage'
 import { useEffect, useRef, useState } from 'react'
@@ -51,7 +52,7 @@ function formatearCOP(valor: number | null): string {
   }).format(valor)
 }
 
-export default function InstalacionForm({ onCancel, recepcion }: { onCancel?: () => void; recepcion?: RecepcionCliente }) {
+export default function InstalacionForm({ onCancel, recepcion, onIniciada }: { onIniciada?:()=>void; onCancel?: () => void; recepcion?: RecepcionCliente }) {
   const [catalogos, setCatalogos] = useState<CatalogosResponse | null>(null)
   const [cliente, setCliente] = useState({
     documento: recepcion?'RESERVADO':'',
@@ -64,7 +65,7 @@ export default function InstalacionForm({ onCancel, recepcion }: { onCancel?: ()
     marca: recepcion?.datos.vehiculo || '',
     descripcion: '',
   })
-  const [pagos, setPagos] = useState(recepcion?recepcion.datos.medios.map(medio=>({medio,monto:''})):[{ medio: 'efectivo', monto: '' }])
+  const [pagos, setPagos] = useState([{ medio: 'efectivo', monto: '' }])
   const [valorConfirmado,setValorConfirmado]=useState(false)
   const [totalAcordado,setTotalAcordado]=useState(String(recepcion?.datos.total_cop||''))
   const [tipoDescuento, setTipoDescuento] = useState<'ninguno' | 'referido' | 'agenda' | 'especial'>('ninguno')
@@ -73,7 +74,7 @@ export default function InstalacionForm({ onCancel, recepcion }: { onCancel?: ()
   const [consultandoReferido, setConsultandoReferido] = useState(false)
   const [motivoDescuento, setMotivoDescuento] = useState('')
   const [tipoFactura, setTipoFactura] = useState('normal')
-  const [fecha, setFecha] = useState('')
+  const [fecha, setFecha] = useState(()=>recepcion?new Date(Date.now()-5*3600000).toISOString().slice(0,16):'')
   const [retiroMaterial, setRetiroMaterial] = useState(false)
   const [observaciones, setObservaciones] = useState('')
   const [detalles, setDetalles] = useState<DetalleVidrioInput[]>([emptyDetalle()])
@@ -118,6 +119,7 @@ export default function InstalacionForm({ onCancel, recepcion }: { onCancel?: ()
         setDetalles([
           {
             vidrio_id: data.vidrios[0]?.id || '',
+            producto_solicitado: recepcion?.datos.productos.length===1?recepcion.datos.productos[0]:'',
             panel: null,
             tecnologia_id: data.tecnologias[0]?.id || '',
             opacidad_id: data.opacidades[0]?.id || '',
@@ -195,7 +197,7 @@ export default function InstalacionForm({ onCancel, recepcion }: { onCancel?: ()
       {
         vidrio_id: catalogos?.vidrios[0]?.id || '',
         panel: null,
-        producto_solicitado: primer?.label || '',
+        producto_solicitado: recepcion?(recepcion.datos.productos.length===1?recepcion.datos.productos[0]:''):primer?.label || '',
         tecnologia_id: primer?.tecnologia_id || catalogos?.tecnologias[0]?.id || '',
         opacidad_id: catalogos?.opacidades[0]?.id || '',
         instalador_id: '',
@@ -224,7 +226,7 @@ export default function InstalacionForm({ onCancel, recepcion }: { onCancel?: ()
     tipo_descuento: tipoDescuento,
     referido_placa: tipoDescuento === 'referido' ? placaReferido : null,
     motivo_descuento: tipoDescuento === 'especial' ? motivoDescuento : null,
-    pagos: pagos.filter(p => Number(p.monto) > 0).map(p => ({ medio: p.medio, monto_cop: Number(p.monto) })),
+    pagos: recepcion ? [] : pagos.filter(p => Number(p.monto) > 0).map(p => ({ medio: p.medio, monto_cop: Number(p.monto) })),
     fecha: fecha ? new Date(fecha+'-05:00').toISOString() : null,
     retiro_material_anterior: retiroMaterial,
     observaciones: observaciones || null,
@@ -279,6 +281,7 @@ export default function InstalacionForm({ onCancel, recepcion }: { onCancel?: ()
     setGuardando(true)
     try {
       setResultado(await instalacionesService.registrar(buildPayload()))
+      if(recepcion)(onIniciada??onCancel)?.()
     } catch (err: any) {
       setError(getErrorMessage(err))
     } finally {
@@ -287,7 +290,7 @@ export default function InstalacionForm({ onCancel, recepcion }: { onCancel?: ()
     }
   }
 
-  const razonesGuardado = motivoBloqueoGuardado(preview, loadingPreview, guardando, Boolean(resultado))
+  const razonesGuardado = recepcion&&!valorConfirmado ? "Confirma el valor de la instalación." : motivoBloqueoGuardado(preview, loadingPreview, guardando, Boolean(resultado))
 
   return (
     <div className={`installation-form bg-white shadow rounded-lg p-6${recepcion?' installation-form-qr':''}`}>
@@ -409,7 +412,7 @@ export default function InstalacionForm({ onCancel, recepcion }: { onCancel?: ()
 
         </>}
         <section className="border-t border-gray-200 pt-6 space-y-4">
-          <h4 className="text-sm font-semibold text-gray-900">Valor y pagos</h4>
+          <h4 className="text-sm font-semibold text-gray-900">{recepcion?'Valor y factura':'Valor y pagos'}</h4>
           {recepcion&&<div className="intake-value"><label>Valor final (COP)<input aria-label="Valor final" type="number" min="1" max="1000000000" step="1" required value={totalAcordado} onChange={e=>{setTotalAcordado(e.target.value);setValorConfirmado(false);limpiarResumen()}}/></label><label className="intake-confirm"><input type="checkbox" required checked={valorConfirmado} onChange={e=>setValorConfirmado(e.target.checked)}/>Confirmo el valor de {formatearCOP(Number(totalAcordado))}</label></div>}
 
           {!recepcion&&<label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={tipoDescuento !== 'ninguno'} onChange={e => setTipoDescuento(e.target.checked ? 'referido' : 'ninguno')} />Aplicar descuento</label>}
@@ -423,6 +426,7 @@ export default function InstalacionForm({ onCancel, recepcion }: { onCancel?: ()
             </div>}
             {tipoDescuento === 'especial' && <label className="block text-sm">Ocasión de la promoción<input required maxLength={250} value={motivoDescuento} onChange={e => setMotivoDescuento(e.target.value)} placeholder="Ejemplo: Navidad" className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2" /></label>}
           </div>}
+          {!recepcion&&<>
           <div className="rounded-lg border border-gray-300 p-4 grid grid-cols-1 sm:grid-cols-3 gap-3" aria-live="polite">
             {!recepcion&&<div><p className="text-sm">Total de la instalación</p><strong>{formatearCOP(cobroActual.completo ? cobroActual.subtotal : null)}</strong></div>}
             {!recepcion&&<div><p className="text-sm">Descuento</p><strong>{formatearCOP(cobroActual.completo ? cobroActual.descuento : null)}</strong></div>}
@@ -436,7 +440,7 @@ export default function InstalacionForm({ onCancel, recepcion }: { onCancel?: ()
             <label className="text-sm">Monto en COP<input type="number" min="0" max="1000000000" step="1" value={p.monto} onChange={e => setPagos(prev => prev.map((v, n) => n === i ? { ...v, monto: e.target.value } : v))} className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2" /></label>
             <button type="button" disabled={pagos.length === 1} onClick={() => { setPagos(prev => prev.filter((_, n) => n !== i)); limpiarResumen() }} className="text-sm text-red-800 disabled:opacity-50">Quitar pago</button>
           </div>)}
-          <button type="button" disabled={pagos.length >= 20} onClick={() => { setPagos(prev => [...prev, { medio: 'transferencia', monto: '' }]); limpiarResumen() }} className="text-sm text-blue-700">+ Agregar medio de pago</button>
+          <button type="button" disabled={pagos.length >= 20} onClick={() => { setPagos(prev => [...prev, { medio: 'transferencia', monto: '' }]); limpiarResumen() }} className="text-sm text-blue-700">+ Agregar medio de pago</button></>}
             <div>
               <label className="block text-sm font-medium text-gray-700">Tipo de factura</label>
               <select
@@ -459,7 +463,7 @@ export default function InstalacionForm({ onCancel, recepcion }: { onCancel?: ()
           <div className="flex items-center justify-between gap-3 mb-3">
             <div>
               <h4 className="text-sm font-semibold text-gray-900">Vidrios y material real</h4>
-              <p className="text-xs text-gray-500 mt-1">Solicitado por el cliente y material real exhibido en esta sede.</p>
+              <p className="text-xs text-gray-500 mt-1">Elige la pieza exhibida que se usará en cada vidrio.</p>
             </div>
             <div className="flex gap-3">
               <button type="button" className="text-sm text-blue-700 disabled:text-gray-400" disabled={loadingPreview||guardando} onClick={()=>void actualizarInstaladores()}>Actualizar</button>
@@ -485,10 +489,10 @@ export default function InstalacionForm({ onCancel, recepcion }: { onCancel?: ()
                         {catalogos?.vidrios.map((vidrio) => <option key={vidrio.id} value={vidrio.id}>{vidrio.label}</option>)}
                       </select>
                     </label>
-                    <label className="text-sm">Producto solicitado
-                      <select disabled={campoDeshabilitado} value={detalle.producto_solicitado || ''} onChange={(e) => updateDetalle(indice, { producto_solicitado: e.target.value })} className="mt-1 block w-full rounded-md border-gray-300 px-3 py-2 border disabled:bg-gray-100">
-                        <option value="">Catálogo QR</option>
-                        {catalogos?.productos?.map((p) => <option key={p.id} value={p.label}>{p.label}</option>)}
+                    <label className="text-sm">Tecnología de factura
+                      <select required={!!recepcion} disabled={campoDeshabilitado} value={detalle.producto_solicitado || ''} onChange={(e) => updateDetalle(indice, { producto_solicitado: e.target.value })} className="mt-1 block w-full rounded-md border-gray-300 px-3 py-2 border disabled:bg-gray-100">
+                        <option value="">Seleccionar tecnología</option>
+                        {catalogos?.productos?.filter(p=>!recepcion||recepcion.datos.productos.includes(p.label)).map((p) => <option key={p.id} value={p.label}>{p.label}</option>)}
                       </select>
                     </label>
                     {paneles.length > 0 && <label className="text-sm">Panel
@@ -497,7 +501,7 @@ export default function InstalacionForm({ onCancel, recepcion }: { onCancel?: ()
                         {paneles.map((panel) => <option key={panel} value={panel}>{panel}</option>)}
                       </select>
                     </label>}
-                    <label className="text-sm md:col-span-2">Material a instalar
+                    <label className="text-sm md:col-span-2">Pieza de inventario
                       <select required disabled={campoDeshabilitado} value={detalle.pieza_id || ''} onChange={(e) => updateDetalle(indice, { pieza_id: e.target.value })} className="mt-1 block w-full rounded-md border-gray-300 px-3 py-2 border disabled:bg-gray-100">
                         <option value="">Seleccionar pieza exhibida</option>
                         {(catalogos?.piezas_exhibidas || []).map((p) => <option key={p.id} value={p.id}>{p.etiqueta}</option>)}
@@ -505,11 +509,11 @@ export default function InstalacionForm({ onCancel, recepcion }: { onCancel?: ()
                     </label>
                     <div className="text-sm">
                       <p className="text-gray-500">Tecnología real</p>
-                      <p className="mt-1 px-3 py-2 border border-gray-200 rounded-md bg-gray-50 min-h-[42px]">{(catalogos?.tecnologias||[]).find(t=>t.id===detalle.tecnologia_id)?.label || 'Se define con el material'}</p>
+                      <p className="mt-1 px-3 py-2 border border-gray-200 rounded-md bg-gray-50 min-h-[42px]">{!detalle.pieza_id ? "Por elegir" : (catalogos?.tecnologias||[]).find(t=>t.id===detalle.tecnologia_id)?.label || 'Se define con el material'}</p>
                     </div>
                     <div className="text-sm">
                       <p className="text-gray-500">Opacidad</p>
-                      <p className="mt-1 px-3 py-2 border border-gray-200 rounded-md bg-gray-50 min-h-[42px]">{detalle.opacidad_id ? `${detalle.opacidad_id}%` : 'Se define con el material'}</p>
+                      <p className="mt-1 px-3 py-2 border border-gray-200 rounded-md bg-gray-50 min-h-[42px]">{detalle.pieza_id && detalle.opacidad_id ? `${detalle.opacidad_id}%` : 'Se define con el material'}</p>
                     </div>
                     {['cuatro_laterales', 'laterales_delanteros', 'laterales_traseros'].includes(detalle.vidrio_id) && <label className="text-sm">Película de seguridad
                       <select value={detalle.pelicula_seguridad ? 'si' : 'no'} disabled={!!detalle.pieza_id || campoDeshabilitado} onChange={e => updateDetalle(indice, { pelicula_seguridad: e.target.value === 'si' })} className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 disabled:bg-gray-100">
@@ -535,10 +539,10 @@ export default function InstalacionForm({ onCancel, recepcion }: { onCancel?: ()
           </div>
         </section>
         <section className="border-t border-gray-200 pt-6">
-          <h4 className="text-sm font-semibold text-gray-900 mb-3">Fecha y observaciones</h4>
+          <h4 className="text-sm font-semibold text-gray-900 mb-3">Recepción del vehículo</h4>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label className="block text-sm font-medium text-gray-700">Fecha</label>
+              <label className="block text-sm font-medium text-gray-700">Fecha y hora de instalación</label>
               <input
                 type="datetime-local"
                 required={Boolean(recepcion)}
@@ -566,8 +570,8 @@ export default function InstalacionForm({ onCancel, recepcion }: { onCancel?: ()
             </div>
           </div>
           <div className="mt-4">
-            <label className="block text-sm font-medium text-gray-700">Observaciones</label>
-            <textarea
+            <label className="block text-sm font-medium text-gray-700">Estado del vehículo al recibirlo</label>
+            <textarea aria-label="Estado del vehículo al recibirlo" placeholder="Rayones, golpes u otros detalles"
               rows={3}
               value={observaciones}
               onChange={(e) => {
@@ -577,6 +581,7 @@ export default function InstalacionForm({ onCancel, recepcion }: { onCancel?: ()
               className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 sm:text-sm px-3 py-2 border"
             />
           </div>
+          {recepcion&&<FotosIngreso id={recepcion.id}/>}
         </section>
 
 
@@ -596,7 +601,7 @@ export default function InstalacionForm({ onCancel, recepcion }: { onCancel?: ()
             aria-describedby="estado-guardado"
             className="inline-flex justify-center py-2 px-4 border border-transparent rounded-md shadow-sm text-sm font-medium text-white bg-green-700 hover:bg-green-800 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-green-600 disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            {guardando ? 'Guardando...' : resultado ? 'Guardado' : 'Guardar instalación'}
+            {guardando ? 'Guardando...' : resultado ? 'Guardado' : recepcion?'Iniciar instalación':'Guardar instalación'}
           </button>
         </div>
         <p id="estado-guardado" role="status" className="text-sm text-slate-600">
@@ -609,6 +614,7 @@ export default function InstalacionForm({ onCancel, recepcion }: { onCancel?: ()
       {preview && (
         <details className="mt-6 border-t border-gray-200 pt-6">
           <summary>Ver resumen de la instalación</summary>
+          {recepcion&&detalles.map((d,i)=><p key={i}>Vidrio {i+1} · Factura: {d.producto_solicitado} · Material: {catalogos?.piezas_exhibidas?.find(x=>x.id===d.pieza_id)?.etiqueta}</p>)}
           <p className="text-sm text-gray-600 mt-1">Vista previa generada; no se guardó información.</p>
 
           <dl className="mt-4 grid grid-cols-1 md:grid-cols-2 gap-3 text-sm">
@@ -636,7 +642,7 @@ export default function InstalacionForm({ onCancel, recepcion }: { onCancel?: ()
                 <tr>
                   <th className="px-3 py-2 text-left font-medium text-gray-600">Vidrio</th>
                   <th className="px-3 py-2 text-left font-medium text-gray-600">Panel</th>
-                  <th className="px-3 py-2 text-left font-medium text-gray-600">Tecnología</th>
+                  <th className="px-3 py-2 text-left font-medium text-gray-600">Material real</th>
                   <th className="px-3 py-2 text-left font-medium text-gray-600">Opacidad</th>
                   <th className="px-3 py-2 text-left font-medium text-gray-600">Instalador</th>
                 </tr>

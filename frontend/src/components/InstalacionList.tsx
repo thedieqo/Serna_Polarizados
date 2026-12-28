@@ -71,7 +71,7 @@ export default function InstalacionList() {
         <input
           value={termino}
           onChange={(event) => setTermino(event.target.value)}
-          placeholder="Cédula del propietario o placa del vehículo"
+          placeholder="Buscar por placa"
           className="flex-1 rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 sm:text-sm px-3 py-2 border"
         />
         <button
@@ -114,7 +114,6 @@ export default function InstalacionList() {
                 <tr>
                   <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">ID</th>
                   <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Propietario</th>
-                  <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Documento</th>
                   <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Placa</th>
                   <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Fecha</th>
 
@@ -127,7 +126,6 @@ export default function InstalacionList() {
                   <tr key={instalacion.id} className="hover:bg-gray-50">
                     <td className="px-4 py-3 text-sm text-gray-900">SP{instalacion.id}</td>
                     <td className="px-4 py-3 text-sm text-gray-900">{instalacion.cliente_nombre}</td>
-                    <td className="px-4 py-3 text-sm text-gray-900">{instalacion.cliente_documento}</td>
                     <td className="px-4 py-3 text-sm text-gray-900">{instalacion.vehiculo_placa}</td>
                     <td className="px-4 py-3 text-sm text-gray-900">{formatearFecha(instalacion.fecha)}</td>
 
