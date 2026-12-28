@@ -171,9 +171,9 @@ export default function RegistroClientePage() {
           >
             <defs>
               <linearGradient id="tinte" x2="1" y2=".3">
-                <stop stopColor="#233d39" />
-                <stop offset=".52" stopColor="#52756d" />
-                <stop offset="1" stopColor="#adbbb4" />
+                <stop stopColor="#101c31" />
+                <stop offset=".52" stopColor="#45648a" />
+                <stop offset="1" stopColor="#bed7ed" />
               </linearGradient>
             </defs>
             <path

@@ -1,12 +1,12 @@
 .registro-cliente {
-  --papel: #f3f4f0;
-  --tinta: #222c29;
-  --gris: #52605c;
-  --linea: #cbd1cb;
-  --campo: #fdfefb;
-  --borde: #a6b0ab;
-  --marca: #2f584c;
-  --sobre: #fafbf7;
+  --papel: #f5f6f8;
+  --tinta: #161a22;
+  --gris: #515d70;
+  --linea: #d5dae2;
+  --campo: #ffffff;
+  --borde: #98a4b5;
+  --marca: #203e68;
+  --sobre: #ffffff;
   color-scheme: light;
   color: var(--tinta);
   background: var(--papel);
@@ -19,14 +19,14 @@
     sans-serif;
 }
 .registro-cliente[data-oscuro='true'] {
-  --papel: #1e2322;
-  --tinta: #e4e9e7;
-  --gris: #bac7c1;
-  --linea: #414d48;
-  --campo: #272e2c;
-  --borde: #65746f;
-  --marca: #b1d2c3;
-  --sobre: #192d25;
+  --papel: #121720;
+  --tinta: #e8edf5;
+  --gris: #b8c4d6;
+  --linea: #343e50;
+  --campo: #1c2431;
+  --borde: #66758c;
+  --marca: #b7d7ff;
+  --sobre: #101e34;
   color-scheme: dark;
 }
 .registro-cliente header,
@@ -241,4 +241,14 @@
   .registro-cliente header button {
     padding: 7px;
   }
+}
+
+.registro-cliente strong svg { color: var(--marca); }
+.registro-cliente details[open] summary { color: var(--marca); }
+.registro-cliente label:has(input:checked) {
+  background: color-mix(in srgb, var(--marca) 9%, transparent);
+  border-radius: 8px;
+}
+.registro-cliente .registro-cuerpo button:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--marca) 88%, var(--tinta));
 }
