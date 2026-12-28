@@ -1,1 +1,244 @@
-.registro-cliente{max-width:780px;margin:0 auto;padding:32px 20px 64px;color:#e8edf6}.registro-cliente h1{font-size:32px;font-weight:700;margin:12px 0}.registro-cliente h2{font-size:21px;font-weight:600;margin:28px 0 16px}.registro-cliente p{color:#b8c3d5;margin:12px 0;line-height:1.6}.registro-cliente form,.registro-cliente section{background:#171f2d;border:1px solid #334155;border-radius:18px;padding:24px;margin-top:28px}.registro-cliente label{display:block;margin:14px 0}.registro-cliente input:not([type=checkbox]),.registro-cliente select{display:block;width:100%;background:#0d1522;border:1px solid #475569;color:#eef2ff;border-radius:9px;padding:13px;margin-top:7px}.registro-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}.registro-opciones{display:grid;grid-template-columns:1fr 1fr;gap:8px}.registro-opciones label{display:flex;align-items:center;gap:12px;margin:0;padding:12px;background:#0d1522;border-radius:8px}.registro-cliente input[type=checkbox]{width:20px;height:20px;flex-shrink:0}.registro-cliente button{background:#2555df;color:white;border-radius:10px;padding:15px 24px;margin-top:16px;font-weight:600}.registro-cliente button:disabled{opacity:.6}@media(max-width:560px){.registro-grid,.registro-opciones{grid-template-columns:1fr}.registro-cliente form{padding:18px}.registro-cliente h1{font-size:28px}}
+.registro-cliente {
+  --papel: #f3f4f0;
+  --tinta: #222c29;
+  --gris: #52605c;
+  --linea: #cbd1cb;
+  --campo: #fdfefb;
+  --borde: #a6b0ab;
+  --marca: #2f584c;
+  --sobre: #fafbf7;
+  color-scheme: light;
+  color: var(--tinta);
+  background: var(--papel);
+  min-height: 100dvh;
+  padding: 0 5vw 72px;
+  font:
+    400 16px/1.5 -apple-system,
+    BlinkMacSystemFont,
+    'Segoe UI',
+    sans-serif;
+}
+.registro-cliente[data-oscuro='true'] {
+  --papel: #1e2322;
+  --tinta: #e4e9e7;
+  --gris: #bac7c1;
+  --linea: #414d48;
+  --campo: #272e2c;
+  --borde: #65746f;
+  --marca: #b1d2c3;
+  --sobre: #192d25;
+  color-scheme: dark;
+}
+.registro-cliente header,
+.registro-cuerpo {
+  max-width: 1080px;
+  margin: auto;
+}
+.registro-cliente header,
+.registro-cliente strong,
+.registro-cliente summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.registro-cliente header {
+  min-height: 82px;
+  border-bottom: 1px solid var(--linea);
+}
+.registro-cliente strong {
+  margin-right: auto;
+  font-size: 23px;
+  letter-spacing: -1px;
+}
+.registro-cliente header button {
+  color: var(--gris);
+  font-size: 15px;
+  padding: 10px;
+  min-height: 44px;
+}
+.registro-cliente header button:hover {
+  color: var(--marca);
+  text-decoration: underline;
+}
+.registro-cuerpo {
+  display: grid;
+  grid-template-columns: 1fr minmax(0, 1.85fr);
+  gap: 7%;
+  align-items: start;
+  padding-top: 56px;
+}
+.registro-cuerpo aside {
+  position: sticky;
+  top: 50px;
+}
+.registro-cliente h1 {
+  font-size: clamp(40px, 4.6vw, 62px);
+  font-weight: 500;
+  line-height: 1.04;
+  letter-spacing: -0.055em;
+  margin: 14px 0 36px;
+  text-wrap: balance;
+}
+.registro-cliente h2 {
+  font-size: 23px;
+  line-height: 1.3;
+  letter-spacing: -0.035em;
+  font-weight: 600;
+  margin-bottom: 20px;
+}
+.registro-cliente fieldset {
+  min-width: 0;
+}
+.registro-cliente fieldset h2:not(:first-child) {
+  border-top: 1px solid var(--linea);
+  margin-top: 32px;
+  padding-top: 28px;
+}
+.registro-cliente p {
+  color: var(--gris);
+  font-size: 15px;
+}
+.registro-cliente form p {
+  margin: 18px 0 10px;
+}
+.registro-cliente label {
+  display: block;
+  font-size: 15px;
+  font-weight: 500;
+}
+.registro-cliente input:not([type='checkbox']),
+.registro-cliente select,
+.registro-cliente textarea {
+  display: block;
+  width: 100%;
+  background: var(--campo);
+  color: var(--tinta);
+  border: 1px solid var(--borde);
+  border-radius: 10px;
+  padding: 11px 13px;
+  min-height: 48px;
+  margin-top: 6px;
+  font-size: 16px;
+  font-weight: 400;
+}
+.registro-cliente input::placeholder {
+  color: var(--gris);
+}
+.registro-cliente :focus-visible {
+  outline: 2px solid var(--marca);
+  outline-offset: 3px;
+}
+.registro-grid,
+.registro-opciones {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+  margin-top: 18px;
+}
+.registro-cliente h2 + .registro-grid {
+  margin-top: 0;
+}
+.registro-cliente details {
+  border-bottom: 1px solid var(--linea);
+}
+.registro-cliente summary {
+  list-style: none;
+  cursor: pointer;
+  padding: 15px 0;
+  font-weight: 500;
+}
+.registro-cliente summary::-webkit-details-marker {
+  display: none;
+}
+.registro-cliente summary span {
+  margin-left: auto;
+  color: var(--marca);
+}
+.registro-cliente summary:after {
+  content: '+';
+  font-size: 21px;
+  line-height: 1;
+}
+.registro-cliente details[open] summary:after {
+  content: '−';
+}
+.registro-opciones {
+  gap: 6px 12px;
+  margin: 4px 0 12px;
+}
+.registro-cliente label:has(input[type='checkbox']) {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 6px;
+  min-height: 46px;
+  cursor: pointer;
+  font-weight: 400;
+}
+.registro-cliente input[type='checkbox'] {
+  width: 19px;
+  height: 19px;
+  flex-shrink: 0;
+  accent-color: var(--marca);
+}
+.registro-cliente label:has(input:checked) {
+  color: var(--marca);
+  font-weight: 600;
+}
+.registro-cliente .registro-cuerpo button {
+  background: var(--marca);
+  color: var(--sobre);
+  border-radius: 12px;
+  padding: 15px 24px;
+  margin-top: 18px;
+  font-weight: 600;
+  width: 100%;
+}
+.registro-cliente button:disabled {
+  opacity: 0.6;
+}
+.registro-cliente p[role='alert'] {
+  color: light-dark(#992e23, #ffb0a5);
+}
+.registro-cliente form > label {
+  margin-bottom: 16px;
+}
+@media (max-width: 800px) {
+  .registro-cliente header {
+    min-height: 66px;
+    gap: 0;
+  }
+  .registro-cuerpo {
+    display: block;
+    max-width: 620px;
+    padding-top: 28px;
+  }
+  .registro-cuerpo aside {
+    position: static;
+    border-bottom: 1px solid var(--linea);
+    margin-bottom: 24px;
+  }
+  .registro-cliente h1 {
+    font-size: 34px;
+    margin: 6px 0 24px;
+  }
+  .cristal {
+    display: none;
+  }
+  .registro-cliente h2 {
+    font-size: 21px;
+  }
+}
+@media (max-width: 560px) {
+  .registro-grid,
+  .registro-opciones {
+    grid-template-columns: 1fr;
+  }
+  .registro-cliente strong {
+    font-size: 20px;
+    gap: 6px;
+  }
+  .registro-cliente header button {
+    padding: 7px;
+  }
+}
