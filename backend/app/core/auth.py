@@ -3,7 +3,7 @@ from typing import Annotated
 from fastapi import Depends, Header, HTTPException, Request, status
 
 from app.core.config import Settings, get_settings
-from app.core.sedes import SEDES, permitidas, CORREO_EL_CARMEN
+from app.core.sedes import SEDES
 from app.core.roles import roles_permitidos, sedes_perfil, puede_usar_ruta
 from app.core.token_verifier import (
     TokenVerificationError,
@@ -63,7 +63,10 @@ async def get_current_identity(
             detail={"code": "AUTENTICACION_NO_CONFIGURADA", "message": "La autenticación no está configurada"},
         )
     try:
-        return await run_in_threadpool(verifier.verify, token)
+        identity = await run_in_threadpool(verifier.verify, token)
+        if not identity.email_verified or not await run_in_threadpool(roles_permitidos, identity.email, settings):
+            raise HTTPException(403, detail={"code":"USUARIO_NO_AUTORIZADO","message":"Tu cuenta no tiene acceso a BlackPol."})
+        return identity
     except TokenVerificationError as exc:
         raise HTTPException(
             status_code=exc.status_code,
@@ -156,26 +159,7 @@ def sedes_admin_configuradas(email,settings):
     return sorted(base)
 
 def acceso_sede(email, rol, sede, settings):
-    if rol!='administrador' and email.strip().lower()==CORREO_EL_CARMEN and sede!='el-carmen':return False
-    if sede not in SEDES: return False
-    if rol == 'call_center' and (sede in sedes_perfil(email,rol,settings) or call_center_aprobado(email)): return True
-    if rol=='administrador':
-        from app.core.roles import CUENTA_PRUEBAS
-        if email.lower()==CUENTA_PRUEBAS:return sede in sedes_perfil(email,rol,settings)
-        configurados=correos_administrador_configurados()
-        if sede in configurados:return configurados[sede]==email.strip().lower()
-        return sede in sedes_perfil(email,rol,settings) or sede in sedes_administrativas_aprobadas(email)
-    if rol != 'instalador':
-        if sede in sedes_perfil(email, rol, settings): return True
-        return rol=='administrador' and sede in sedes_administrativas_aprobadas(email)
-    # La cuenta temporal puede entrar sin asignación, pero no confirmar trabajos.
-    from app.core.roles import CUENTA_PRUEBAS
-    if email.lower() == CUENTA_PRUEBAS:
-        return sede in sedes_perfil(email, rol, settings)
-    from app.db.session import SessionLocal, engine
-    from app.services.trabajo import trabajador
-    with SessionLocal(bind=engine.execution_options(schema_translate_map={None:SEDES[sede]['schema']})) as db:
-        return trabajador(db, email) is not None
+    return sede in SEDES and rol in roles_permitidos(email, settings)
 
 
 def sedes_instalador_aprobado(email):
@@ -194,16 +178,9 @@ def sedes_instalador_aprobado(email):
 def accesos_identidad(identity, settings):
     if not identity.email_verified:
         return {'email':identity.email, 'perfiles':[], 'authorization_code':'CORREO_NO_VERIFICADO'}
-    from app.core.roles import ROLES, CUENTA_PRUEBAS, roles_permitidos
+    from app.core.roles import ROLES, roles_permitidos
     roles = roles_permitidos(identity.email, settings)
     permisos = {rol:sedes_perfil(identity.email, rol, settings, roles) for rol in ROLES}
-    # La cuenta temporal conserva sus permisos explícitos; las demás requieren aprobación real.
-    if identity.email.lower() != CUENTA_PRUEBAS:
-        if call_center_aprobado(identity.email): permisos['call_center']=list(SEDES)
-        permisos['instalador'] = sedes_instalador_aprobado(identity.email)
-        permisos['administrador'] = sedes_admin_configuradas(identity.email,settings)
-    if identity.email.strip().lower()==CORREO_EL_CARMEN:
-        permisos={rol:sedes if rol=='administrador' else [s for s in sedes if s=='el-carmen'] for rol,sedes in permisos.items()}
     perfiles = [{'rol':rol, 'sedes':[{'id':sede,'nombre':SEDES[sede]['nombre']} for sede in sedes]}
                 for rol, sedes in permisos.items() if sedes]
     return {'email':identity.email, 'perfiles':perfiles,

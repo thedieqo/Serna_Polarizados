@@ -6,7 +6,7 @@ from pydantic import BaseModel,ConfigDict,Field,field_validator
 from sqlalchemy import select,insert,update
 from sqlalchemy.exc import IntegrityError
 from app.core.auth import get_current_identity,require_write_access
-from app.core.roles import CUENTA_PRUEBAS
+from app.core.roles import CUENTA_PRUEBAS, CONFIG_DIRECCION
 from app.api.v1.soporte import get_soporte_db
 from app.db.mantenimiento_tables import pendientes,gerencia_config,gerencia_historial
 
@@ -47,15 +47,15 @@ def editar(ident:UUID,p:Edicion,identity=Depends(autorizar),db=Depends(get_sopor
 
 class CambioGerencia(BaseModel):
  model_config=ConfigDict(extra='forbid',str_strip_whitespace=True)
- email:str=Field(max_length=254,pattern=r'^[^\s@]+@[^\s@]+\.[^\s@]+$')
+ email:str|None=Field(max_length=254,pattern=r'^[^\s@]+@[^\s@]+\.[^\s@]+$')
  motivo:str=Field(min_length=10,max_length=300)
  revision:int=Field(ge=0)
  @field_validator('email')
  @classmethod
- def normalizar(cls,v:str):return v.lower()
+ def normalizar(cls,v):return v.lower() if v else None
 
 def _config_gerencia(db):
- return db.execute(select(gerencia_config).where(gerencia_config.c.id=='actual')).mappings().first()
+ return db.execute(select(gerencia_config).where(gerencia_config.c.id==CONFIG_DIRECCION)).mappings().first()
 
 def _payload_gerencia(actual,db):
  historial=[dict(r) for r in db.execute(select(gerencia_historial).order_by(gerencia_historial.c.id.desc()).limit(20)).mappings()]
@@ -67,19 +67,20 @@ def leer_gerencia(db=Depends(get_soporte_db)):
 
 @router.put('/gerencia',dependencies=[Depends(require_write_access)])
 def cambiar_gerencia(p:CambioGerencia,identity=Depends(autorizar),db=Depends(get_soporte_db)):
+ if p.email is None and not p.revision:raise HTTPException(409,"No hay acceso para revocar.")
  if p.email==CUENTA_PRUEBAS.lower():raise HTTPException(409,'Este correo está reservado para Mantenimiento.')
- actual=db.execute(select(gerencia_config).where(gerencia_config.c.id=='actual').with_for_update()).mappings().first()
+ actual=db.execute(select(gerencia_config).where(gerencia_config.c.id==CONFIG_DIRECCION).with_for_update()).mappings().first()
  ahora=datetime.now(timezone.utc)
  try:
   if not actual:
-   if p.revision!=0:raise HTTPException(409,'El correo de Gerencia cambió. Actualiza antes de guardar.')
-   db.execute(insert(gerencia_config).values(id='actual',email=p.email,revision=1,updated_by=identity.email,updated_at=ahora))
+   if p.revision!=0:raise HTTPException(409,'El correo de Dirección General cambió. Actualiza antes de guardar.')
+   db.execute(insert(gerencia_config).values(id=CONFIG_DIRECCION,email=p.email,revision=1,updated_by=identity.email,updated_at=ahora))
    db.execute(insert(gerencia_historial).values(email_anterior=None,email_nuevo=p.email,motivo=p.motivo,actor=identity.email,created_at=ahora))
   else:
-   if actual['revision']!=p.revision:raise HTTPException(409,'El correo de Gerencia cambió. Actualiza antes de guardar.')
-   if actual['email'] and p.email==actual['email']:raise HTTPException(409,'El correo indicado ya es el de Gerencia.')
+   if actual['revision']!=p.revision:raise HTTPException(409,'El correo de Dirección General cambió. Actualiza antes de guardar.')
+   if actual['email'] and p.email==actual['email']:raise HTTPException(409,'El correo indicado ya es el de Dirección General.')
    db.execute(insert(gerencia_historial).values(email_anterior=actual['email'],email_nuevo=p.email,motivo=p.motivo,actor=identity.email,created_at=ahora))
-   db.execute(update(gerencia_config).where(gerencia_config.c.id=='actual').values(email=p.email,revision=actual['revision']+1,updated_by=identity.email,updated_at=ahora))
+   db.execute(update(gerencia_config).where(gerencia_config.c.id==CONFIG_DIRECCION).values(email=p.email,revision=actual['revision']+1,updated_by=identity.email,updated_at=ahora))
   db.commit()
  except IntegrityError:
   db.rollback();raise HTTPException(409,'No pudimos guardar el cambio. Actualiza e intenta nuevamente.')

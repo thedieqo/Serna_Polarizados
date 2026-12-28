@@ -1,7 +1,9 @@
-"""Perfiles autorizados por servidor. Cuenta temporal explícita para pruebas."""
-from app.core.sedes import SEDES, permitidas
+"""Perfiles autorizados por servidor. Acceso privado de BlackPol."""
+from app.core.sedes import SEDES
 ROLES = ('gerencia','propietario','administrador','instalador','call_center','mantenimiento')
 CUENTA_PRUEBAS = 'diegonangumaw@gmail.com'
+
+CONFIG_DIRECCION = 'blackpol_direccion'
 
 def correo_gerencia():
     """Correo configurado para Gerencia, o cadena vacía si no hay uno válido.
@@ -14,7 +16,7 @@ def correo_gerencia():
         from app.db.session import engine
         from app.db.mantenimiento_tables import gerencia_config
         with engine.connect() as conn:
-            row = conn.execute(select(gerencia_config.c.email).where(gerencia_config.c.id=='actual')).scalar()
+            row = conn.execute(select(gerencia_config.c.email).where(gerencia_config.c.id==CONFIG_DIRECCION)).scalar()
         valor = (row or '').strip().lower()
         if not valor or valor == CUENTA_PRUEBAS.lower():
             return ''
@@ -29,13 +31,12 @@ def roles_permitidos(email, settings):
     gerencia = correo_gerencia()
     if correo and correo == gerencia:
         return ['gerencia']
-    return ['administrador'] if permitidas(correo, settings) else []
+    return []
 
 def sedes_perfil(email, rol, settings, roles=None):
     if roles is None: roles = roles_permitidos(email, settings)
     if rol not in roles: return []
-    if rol in ('gerencia','propietario','call_center','mantenimiento'): return list(SEDES)
-    return permitidas(email, settings)
+    return list(SEDES)
 
 
 def puede_usar_ruta(rol, metodo, ruta):

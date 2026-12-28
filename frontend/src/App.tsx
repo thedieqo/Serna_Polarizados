@@ -28,10 +28,10 @@ type Tab = 'caja' | 'pendientes' | 'mantenimiento' | 'pagos' | 'agenda' | 'recep
 
 const navItems: Array<{ id: Tab; label: string }> = [
   {id:'pendientes',label:'Pendientes'},
-  {id:'mantenimiento',label:'Mantenimiento'},
+  {id:'mantenimiento',label:'Control de acceso'},
   {id:'agenda',label:'Agenda'},
   {id:'recepciones',label:'Recepción QR'},
-  { id: 'gerencia', label: 'Gerencia' },
+  { id: 'gerencia', label: 'Dirección General' },
   { id: 'personal', label: 'Empleados' },
   { id: 'nueva', label: 'Nueva instalación' },
   { id: 'registro', label: 'Registro de instalaciones' },
@@ -80,7 +80,7 @@ function Workspace() {
               </div>
             </div>
             <div className="flex items-center gap-3">
-              {!['propietario','gerencia'].includes(rol||'')&&<span className="text-xs text-slate-600">{email}</span>}{!['gerencia','mantenimiento','propietario'].includes(rol||'')&&<button className="text-xs text-blue-700" onClick={abrirSoporte}>Contacta a Gerencia</button>}
+              {!['propietario','gerencia'].includes(rol||'')&&<span className="text-xs text-slate-600">{email}</span>}{!['gerencia','mantenimiento','propietario'].includes(rol||'')&&<button className="text-xs text-blue-700" onClick={abrirSoporte}>Contacta a Dirección General</button>}
               <button
                 type="button"
                 onClick={() => void signOut()}

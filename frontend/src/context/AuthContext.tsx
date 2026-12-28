@@ -42,7 +42,7 @@ export function AuthProvider({children}:{children:ReactNode}){
    const {data}=await api.get<Accesos>('/auth/accesos',{timeout:60000})
    if(actual!==revision.current)return
    setEmail(data.email);setPerfiles(data.perfiles);setAuthorized(false);setRol(null)
-   if(!data.perfiles.length){setError(data.authorization_code==='CORREO_NO_VERIFICADO'?'Tu correo aún no está verificado.':'Tu cuenta no tiene acceso asignado. Contacta a Gerencia.');return}
+   if(!data.perfiles.length){setError(data.authorization_code==='CORREO_NO_VERIFICADO'?'Tu correo aún no está verificado.':'Tu cuenta no tiene acceso asignado. Contacta al responsable de BlackPol.');return}
    const inicial=accesoInicial(data.email,data.perfiles,sessionStorage.getItem('serna-rol'),sessionStorage.getItem('serna-sede'))
    if(!inicial){sessionStorage.removeItem('serna-rol');sessionStorage.removeItem('serna-sede');return}
    const {rol:r,sede:s}=inicial
@@ -50,7 +50,7 @@ export function AuthProvider({children}:{children:ReactNode}){
    const respuesta=await api.get<SessionStatus>('/auth/session',{timeout:60000})
    if(actual!==revision.current)return
    setAuthorized(respuesta.data.authorized&&Boolean(respuesta.data.rol));setRol(respuesta.data.rol)
-   if(!respuesta.data.authorized)setError('Tu acceso cambió. Contacta a Gerencia o utiliza otra cuenta.')
+   if(!respuesta.data.authorized)setError('Tu acceso cambió. Contacta al responsable de BlackPol o utiliza otra cuenta.')
   }catch(e){if(actual===revision.current){setAuthorized(false);setRol(null);setPerfiles([]);setError(describeError(e))}}
   finally{if(actual===revision.current)setLoading(false)}
  },[])
