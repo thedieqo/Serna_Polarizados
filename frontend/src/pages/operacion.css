@@ -32,3 +32,17 @@
  .bp-ops form.bp-recibir {grid-template-columns:minmax(0,1fr)}
  .bp-recibir button {width:100%}
 }
+
+.bp-ops .bp-envio {
+ display:flex;align-items:center;justify-content:space-between;gap:12px;
+ flex-wrap:wrap;padding:18px 0;border-bottom:1px solid var(--bp-linea,#ffffff18)
+}
+.bp-ops .bp-envio h3,.bp-ops .bp-envio p {margin:0}
+.bp-ops .bp-envio p {margin-top:5px}
+.bp-ops .bp-envio details {padding:0;border:0}
+.bp-ops .bp-recibir-accion[open] {width:100%}
+.bp-ops .bp-recibir-accion summary {
+ display:inline-block;list-style:none;font-size:14px;padding:9px 16px;
+ background:var(--bp-suave,#313b4d);border-radius:12px
+}
+.bp-recibir-accion summary::-webkit-details-marker {display:none}

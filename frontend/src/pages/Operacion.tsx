@@ -91,7 +91,7 @@ export function Informe({owner=false}:{owner?:boolean}){
 }
 
 
-type Envio = {numero?:number;total?:number;recibido?:string;caja:{id:string;sku:string;cantidad:number;ancho_m:string;marca?:string;largo_m?:string;partes?:string[]}}
+type Envio = {enviado:string;numero?:number;total?:number;recibido?:string;caja:{id:string;sku:string;cantidad:number;ancho_m:string;marca?:string;largo_m?:string;partes?:string[]}}
 function CheckIn({envio,actualizar}:{envio:Envio;actualizar:()=>void}){
  const [alerta,msg]=useState(''),[busy,b]=useState(false),[n,dividir]=useState(1)
  const caja=envio.caja
@@ -109,7 +109,7 @@ function CheckIn({envio,actualizar}:{envio:Envio;actualizar:()=>void}){
   try{await api.post('/operacion/envios/'+caja.id,envio.numero?{marca,largo_m:f.get('metros'),partes}:undefined);actualizar()}
   catch(e){msg(error(e));b(false)}
  }
- return <details><summary>Recibir caja</summary>
+ return <details className="bp-recibir-accion"><summary>{envio.numero ? 'Recibir caja '+envio.numero : 'Confirmar envío'}</summary>
   <form className="bp-recibir" onSubmit={confirmar} onChange={()=>msg('')}>
    {envio.numero && <>
     <label>Metros lineales<input name="metros" placeholder="Ej. 30" inputMode="decimal" type="number" min="0.01" step="0.01" max="1000" required/></label>
@@ -138,11 +138,33 @@ function CheckIn({envio,actualizar}:{envio:Envio;actualizar:()=>void}){
 export function Envios({admin,nombre,actualizar}:{admin:boolean,nombre:(sku:string)=>string,actualizar:()=>void}){
  const {data,aviso}=usePanel('/operacion/envios')
  const lista:Envio[]=data||[]
- const pendientes=lista.filter(e=>!e.recibido)
- return <section className="bp-ops">{aviso}<details open={pendientes.length>0}><summary>Envíos de Dirección General · {pendientes.reduce((s,e)=>s+e.caja.cantidad,0)} cajas pendientes</summary>
- {data?.length===0&&<p>Sin envíos</p>}
- {[...pendientes,...lista.filter(e=>e.recibido)].map(e=><article key={e.caja.id}><h3>{nombre(e.caja.sku)}</h3>
- <p>{e.numero?`Caja ${e.numero} de ${e.total} · ${e.caja.id.slice(0,8).toUpperCase()}`:`${e.caja.cantidad} cajas`} · {e.caja.ancho_m} m de ancho · {e.recibido?'Recibida':'En tránsito'}</p>
- {e.caja.partes&&<p>{e.caja.marca} · {e.caja.partes.join(' + ')} m · {e.caja.largo_m||'—'} m de largo</p>}
- {admin&&!e.recibido&&<CheckIn envio={e} actualizar={actualizar}/>}</article>)}</details></section>
+ const grupos=new Map<string,Envio[]>()
+ for(const envio of lista){
+   const clave=envio.numero ? JSON.stringify([envio.enviado,envio.caja.sku,Number(envio.caja.ancho_m)]) : envio.caja.id
+   if(!grupos.has(clave)) grupos.set(clave,[])
+   grupos.get(clave)!.push(envio)
+ }
+ const filas=Array.from(grupos,([clave,cajas])=>{
+   cajas.sort((a,b)=>(a.numero||0)-(b.numero||0))
+   const siguiente=cajas.find(c=>!c.recibido)
+   const total=cajas.reduce((s,c)=>s+c.caja.cantidad,0)
+   const recibidas=cajas.reduce((s,c)=>s+(c.recibido?c.caja.cantidad:0),0)
+   return {clave,cajas,siguiente,total,recibidas}
+ }).sort((a,b)=>Number(!!b.siguiente)-Number(!!a.siguiente))
+ const pendientes=filas.reduce((s,f)=>s+f.total-f.recibidas,0)
+ return <section className="bp-ops">{aviso}<details open={pendientes>0}>
+  <summary>Envíos de Dirección General · {pendientes} {pendientes===1?'caja pendiente':'cajas pendientes'}</summary>
+  {data?.length===0&&<p>Sin envíos</p>}
+  {filas.map(({clave,cajas,siguiente,total,recibidas})=>
+    <article className="bp-envio" key={clave}>
+      <div>
+        <h3>{nombre(cajas[0].caja.sku)}</h3>
+        <p>{total} {total===1?'caja':'cajas'} · {Number(cajas[0].caja.ancho_m).toLocaleString('es-CO',{minimumFractionDigits:2})} m de ancho · {recibidas} de {total} recibidas</p>
+        {recibidas>0&&<details><summary>Ver recepción</summary>
+          {cajas.filter(c=>c.recibido).map(c=><p key={c.caja.id}>Caja {c.numero||1} · {c.caja.id.slice(0,8).toUpperCase()} · {c.caja.marca} · {c.caja.largo_m||'—'} m · {c.caja.partes?.join(' + ')} m de ancho</p>)}
+        </details>}
+      </div>
+      {admin&&siguiente&&<CheckIn key={siguiente.caja.id} envio={siguiente} actualizar={actualizar}/>}
+    </article>)}
+ </details></section>
 }
