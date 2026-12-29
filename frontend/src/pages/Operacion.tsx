@@ -90,16 +90,41 @@ export function Informe({owner=false}:{owner?:boolean}){
  {v.facturacion==='Pendiente de Siigo'?<p>{v.facturacion}</p>:!owner&&v.estado==='Cerrada'&&<button disabled={busy} onClick={()=>enviar('/operacion/factura/'+v.id)}>Enviar a facturación</button>}</details>)}</>}</section>
 }
 
+
+type Envio = {numero?:number;total?:number;recibido?:string;caja:{id:string;sku:string;cantidad:number;ancho_m:string;marca?:string;largo_m?:string;partes?:string[]}}
+function CheckIn({envio,actualizar}:{envio:Envio;actualizar:()=>void}){
+ const [alerta,msg]=useState(''),[busy,b]=useState(false),[n,dividir]=useState(1)
+ const caja=envio.caja
+ async function confirmar(e:FormEvent<HTMLFormElement>){
+  const f=datos(e)
+  if(busy)return
+  const partes=n===1?[caja.ancho_m]:f.getAll('parte').map(String)
+  if(partes.reduce((s,x)=>s+Math.round(Number(x)*1000),0)!==Math.round(Number(caja.ancho_m)*1000)){
+   msg('Los anchos deben sumar '+caja.ancho_m+' m.');return
+  }
+  b(true)
+  try{await api.post('/operacion/envios/'+caja.id,envio.numero?{marca:f.get('marca'),largo_m:f.get('metros'),partes}:undefined);actualizar()}
+  catch(e){msg(error(e));b(false)}
+ }
+ return <details><summary>Recibir caja</summary><form onSubmit={confirmar}>
+ {envio.numero && <>
+ <label>Marca<input name="marca" maxLength={60} required/></label>
+ <label>Metros lineales<input name="metros" type="number" min="0.01" step="0.01" max="1000" required/></label>
+ <label>División<select value={n} onChange={e=>dividir(Number(e.target.value))}>{Array.from({length:12},(_,i)=><option key={i} value={i+1}>{i===0?'Completa':(i+1)+' partes'}</option>)}</select></label>
+ {n>1&&Array.from({length:n},(_,i)=><label key={i}>Ancho parte {i+1} (m)<input name="parte" type="number" min="0.001" step="0.001" max={caja.ancho_m} required/></label>)}
+ <p>La caja ingresará a bodega. Puedes exhibir sus partes desde Inventario.</p>
+ </>}
+ {alerta&&<p role="alert">{alerta}</p>}
+ <button disabled={busy}>Confirmar recepción y sumar al inventario</button></form></details>
+}
 export function Envios({admin,nombre,actualizar}:{admin:boolean,nombre:(sku:string)=>string,actualizar:()=>void}){
  const {data,aviso}=usePanel('/operacion/envios')
- const [alerta,msg]=useState(''),[busy,b]=useState(false)
- async function confirmar(id:string){
-  b(true)
-  try{await api.post('/operacion/envios/'+id);actualizar()}
-  catch(e){msg(error(e))}finally{b(false)}
- }
- return <section className="bp-ops">{aviso}{alerta}<details open={!!data?.some((e:any)=>!e.recibido)}><summary>Envíos de Dirección General</summary>
+ const lista:Envio[]=data||[]
+ const pendientes=lista.filter(e=>!e.recibido)
+ return <section className="bp-ops">{aviso}<details open={pendientes.length>0}><summary>Envíos de Dirección General · {pendientes.reduce((s,e)=>s+e.caja.cantidad,0)} cajas pendientes</summary>
  {data?.length===0&&<p>Sin envíos</p>}
- {data?.map((e:any)=><article key={e.caja.id}><h3>{e.caja.cantidad} × {nombre(e.caja.sku)}</h3><p>{e.caja.partes.join(' + ')} m de ancho · {e.caja.largo_m||'—'} m de largo · {e.recibido?'Recibido':'En tránsito'}</p>
- {admin&&!e.recibido&&<button disabled={busy} onClick={()=>confirmar(e.caja.id)}>Confirmar recepción y sumar al inventario</button>}</article>)}</details></section>
+ {[...pendientes,...lista.filter(e=>e.recibido)].map(e=><article key={e.caja.id}><h3>{nombre(e.caja.sku)}</h3>
+ <p>{e.numero?`Caja ${e.numero} de ${e.total} · ${e.caja.id.slice(0,8).toUpperCase()}`:`${e.caja.cantidad} cajas`} · {e.caja.ancho_m} m de ancho · {e.recibido?'Recibida':'En tránsito'}</p>
+ {e.caja.partes&&<p>{e.caja.marca} · {e.caja.partes.join(' + ')} m · {e.caja.largo_m||'—'} m de largo</p>}
+ {admin&&!e.recibido&&<CheckIn envio={e} actualizar={actualizar}/>}</article>)}</details></section>
 }

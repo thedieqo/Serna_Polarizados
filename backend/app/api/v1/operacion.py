@@ -1,6 +1,8 @@
 from datetime import date,datetime,time,timedelta
 from typing import Literal
-from uuid import UUID
+from uuid import UUID, uuid5
+from decimal import Decimal
+from pydantic import ConfigDict, ValidationError
 from zoneinfo import ZoneInfo
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import func,select,text
@@ -111,20 +113,51 @@ def permiso(c:Permiso,sede=Depends(require_sede),rol=Depends(require_role_access
 def envios(sede=Depends(require_sede),rol=Depends(require_role_access),db=Depends(get_db)):
     return list(registros(db,sede,'envio').values())
 
+class Despacho(BaseModel):
+    model_config=ConfigDict(extra='forbid')
+    id:UUID
+    sku:str=Field(min_length=1,max_length=160)
+    cantidad:int=Field(ge=1,le=100)
+    ancho_m:Decimal=Field(gt=0,le=5,max_digits=4,decimal_places=3)
+
+class RecepcionCaja(BaseModel):
+    model_config=ConfigDict(extra='forbid',str_strip_whitespace=True)
+    marca:str=Field(min_length=1,max_length=60)
+    largo_m:Decimal=Field(gt=0,le=1000,max_digits=6,decimal_places=2)
+    partes:list[Decimal]=Field(min_length=1,max_length=12)
+
+def despachar(db,sede,p,correo):
+    if not db.scalar(select(inventario.c.sku).where(inventario.c.sku==p.sku)):
+        raise HTTPException(422,'Material no disponible en el catálogo de destino.')
+    fecha=datetime.now(zona).isoformat()
+    for n in range(1,p.cantidad+1):
+        ident=str(p.id if n==1 else uuid5(p.id,str(n)))
+        caja=dict(id=ident,sku=p.sku,cantidad=1,ancho_m=str(p.ancho_m))
+        guardar(db,sede,'envio',ident,dict(caja=caja,numero=n,total=p.cantidad,enviado=fecha,recibido=None))
+        guardar(db,sede,'remitente',ident,dict(email=correo))
+
 @router.post('/operacion/envios',dependencies=write)
-def enviar(p:Ingreso,sede=Depends(require_sede),rol=Depends(require_role_access),db=Depends(get_db),usuario=Depends(get_current_identity)):
+def enviar(p:Despacho,sede=Depends(require_sede),rol=Depends(require_role_access),db=Depends(get_db),usuario=Depends(get_current_identity)):
     exigir(rol=='gerencia')
-    if not db.scalar(select(inventario.c.sku).where(inventario.c.sku==p.sku)):raise HTTPException(422,'Material no disponible en el catálogo de destino.')
-    guardar(db,sede,'envio',str(p.id),dict(caja=p.model_dump(mode='json'),enviado=datetime.now(zona).isoformat(),recibido=None))
-    guardar(db,sede,'remitente',str(p.id),dict(email=usuario.email))
+    despachar(db,sede,p,usuario.email)
     db.commit()
 
 @router.post('/operacion/envios/{ident}',dependencies=write)
-def recibir(ident:UUID,sede=Depends(require_sede),rol=Depends(require_role_access),db=Depends(get_db),usuario=Depends(get_current_identity)):
+def recibir(ident:UUID,sede=Depends(require_sede),rol=Depends(require_role_access),db=Depends(get_db),usuario=Depends(get_current_identity),datos:RecepcionCaja|None=None):
     exigir(rol=='administrador')
     d=leer(db,sede,'envio',str(ident),True)
     if not d or d['recibido']:raise HTTPException(409,'Envío no disponible o ya recibido.')
-    ingresar(db,Ingreso(**d['caja']),usuario.email)
+    caja=d['caja']
+    if 'numero' in d:
+        if not datos:raise HTTPException(422,'Completa la marca, los metros y la división de la caja.')
+        caja=dict(caja,**datos.model_dump(),referencia_caja=str(ident)[:8].upper(),
+                  tipo='entero' if len(datos.partes)==1 else 'partido',abierto=False)
+    try:
+        ingreso=Ingreso(**caja)
+    except ValidationError:
+        raise HTTPException(422,'Revisa que los anchos de las partes sumen el ancho enviado.')
+    ingresar(db,ingreso,usuario.email)
+    d['caja']=ingreso.model_dump(mode='json')
     d['recibido']=datetime.now(zona).isoformat()
     guardar(db,sede,'envio',str(ident),d,True)
     db.commit()

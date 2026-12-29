@@ -275,16 +275,20 @@ export default function InventarioPage() {
             }
           : {}),
         cantidad: Number(f.get('cantidad')),
-        tipo,
         ancho_m: ancho,
-        partes: tipo === 'entero' ? [ancho] : partes,
-        largo_m: f.get('largo') || null,
-        abierto,
-        partes_exhibidas: abierto
-          ? tipo === 'entero'
-            ? [1]
-            : exhibidas.filter((i) => i <= partes.length)
-          : [],
+        ...(admin
+          ? {
+              tipo,
+              partes: tipo === 'entero' ? [ancho] : partes,
+              largo_m: f.get('largo') || null,
+              abierto,
+              partes_exhibidas: abierto
+                ? tipo === 'entero'
+                  ? [1]
+                  : exhibidas.filter((i) => i <= partes.length)
+                : [],
+            }
+          : {}),
       })
       clave.current = crypto.randomUUID()
       setNuevo(false)
@@ -299,7 +303,13 @@ export default function InventarioPage() {
   const disponibles = materiales.filter((m) => m.material === familia)
   const nombre = (sku: string) => {
     const m = materiales.find((m) => m.sku === sku)
-    return m ? `${m.tecnologia} · ${m.opacidad_id} %` : sku
+    if (!m) return sku
+    const label =
+      sku.startsWith('high_definition_premium:') &&
+      m.material === 'pelicula_seguridad'
+        ? 'Seguridad HD'
+        : m.tecnologia
+    return `${label} · ${m.opacidad_id} % · ${m.material === 'polarizado' ? 'Polarizado' : 'Seguridad'}`
   }
   return (
     <section className="stock">
@@ -425,8 +435,7 @@ export default function InventarioPage() {
                   <option value="">Seleccionar</option>
                   {materiales.map((m) => (
                     <option key={m.sku} value={m.sku}>
-                      {nombre(m.sku)} ·{' '}
-                      {m.material === 'polarizado' ? 'Polarizado' : 'Seguridad'}
+                      {nombre(m.sku)}
                     </option>
                   ))}
                   <option value="nuevo">Agregar material al catálogo</option>
@@ -483,94 +492,106 @@ export default function InventarioPage() {
                 onChange={(e) => setAncho(e.target.value)}
               />
             </label>
-            <label>
-              Presentación
-              <select value={tipo} onChange={(e) => setTipo(e.target.value)}>
-                <option value="entero">Entero</option>
-                <option value="partido">Partido</option>
-              </select>
-            </label>
-            {tipo === 'partido' && (
+            {admin && (
               <>
                 <label>
-                  Número de partes
+                  Presentación
+                  <select
+                    value={tipo}
+                    onChange={(e) => setTipo(e.target.value)}
+                  >
+                    <option value="entero">Entero</option>
+                    <option value="partido">Partido</option>
+                  </select>
+                </label>
+                {tipo === 'partido' && (
+                  <>
+                    <label>
+                      Número de partes
+                      <input
+                        type="number"
+                        min="2"
+                        max="12"
+                        value={partes.length}
+                        onChange={(e) => {
+                          const n = Number(e.target.value)
+                          if (n >= 2 && n <= 12)
+                            setPartes(
+                              Array.from(
+                                { length: n },
+                                (_, i) => partes[i] || '',
+                              ),
+                            )
+                        }}
+                      />
+                    </label>
+                    {partes.map((p, i) => (
+                      <label key={i}>
+                        Ancho parte {i + 1} (m)
+                        <input
+                          type="number"
+                          step="0.001"
+                          min="0.001"
+                          max="5"
+                          required
+                          value={p}
+                          onChange={(e) =>
+                            setPartes(
+                              partes.map((v, j) =>
+                                j === i ? e.target.value : v,
+                              ),
+                            )
+                          }
+                        />
+                      </label>
+                    ))}
+                  </>
+                )}
+                <label>
+                  Estado
+                  <select
+                    value={String(abierto)}
+                    onChange={(e) => setAbierto(e.target.value === 'true')}
+                  >
+                    <option value="false">Caja nueva en bodega</option>
+                    <option value="true">Material abierto en uso</option>
+                  </select>
+                </label>
+                {abierto && tipo === 'partido' && (
+                  <div>
+                    <p>Partes que se exhiben de cada caja</p>
+                    {partes.map((_, i) => (
+                      <label key={i}>
+                        <input
+                          type="checkbox"
+                          checked={exhibidas.includes(i + 1)}
+                          onChange={(e) =>
+                            setExhibidas((v) =>
+                              e.target.checked
+                                ? [...v, i + 1]
+                                : v.filter((n) => n !== i + 1),
+                            )
+                          }
+                        />
+                        Parte {i + 1}
+                      </label>
+                    ))}
+                  </div>
+                )}
+                <label>
+                  Metros de material por caja (m)
+                  {abierto && <small>Opcional si no se conoce</small>}
                   <input
+                    name="largo"
                     type="number"
-                    min="2"
-                    max="12"
-                    value={partes.length}
-                    onChange={(e) => {
-                      const n = Number(e.target.value)
-                      if (n >= 2 && n <= 12)
-                        setPartes(
-                          Array.from({ length: n }, (_, i) => partes[i] || ''),
-                        )
-                    }}
+                    min="0.01"
+                    max="1000"
+                    step="0.01"
+                    required={!abierto}
                   />
                 </label>
-                {partes.map((p, i) => (
-                  <label key={i}>
-                    Ancho parte {i + 1} (m)
-                    <input
-                      type="number"
-                      step="0.001"
-                      min="0.001"
-                      max="5"
-                      required
-                      value={p}
-                      onChange={(e) =>
-                        setPartes(
-                          partes.map((v, j) => (j === i ? e.target.value : v)),
-                        )
-                      }
-                    />
-                  </label>
-                ))}
               </>
             )}
-            <label>
-              Estado
-              <select
-                value={String(abierto)}
-                onChange={(e) => setAbierto(e.target.value === 'true')}
-              >
-                <option value="false">Caja nueva en bodega</option>
-                <option value="true">Material abierto en uso</option>
-              </select>
-            </label>
-            {abierto && tipo === 'partido' && (
-              <div>
-                <p>Partes que se exhiben de cada caja</p>
-                {partes.map((_, i) => (
-                  <label key={i}>
-                    <input
-                      type="checkbox"
-                      checked={exhibidas.includes(i + 1)}
-                      onChange={(e) =>
-                        setExhibidas((v) =>
-                          e.target.checked
-                            ? [...v, i + 1]
-                            : v.filter((n) => n !== i + 1),
-                        )
-                      }
-                    />
-                    Parte {i + 1}
-                  </label>
-                ))}
-              </div>
-            )}
-            <label>
-              Metros de material por caja (m)
-              {abierto && <small>Opcional si no se conoce</small>}
-              <input
-                name="largo"
-                type="number"
-                min="0.01"
-                max="1000"
-                step="0.01"
-                required={!abierto}
-              />
-            </label>
             <button disabled={busy}>
               {busy
                 ? 'Guardando…'

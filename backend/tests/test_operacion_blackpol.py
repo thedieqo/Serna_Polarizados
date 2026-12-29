@@ -60,8 +60,18 @@ class Operacion(TestCase):
     self.assertTrue(load_workbook(BytesIO(res.body)).sheetnames)
  def test_envio(self):
     self.db.execute(op.inventario.insert().values(sku='hd', tecnologia_id='hd',opacidad_id='20',material='polarizado'))
-    caja=op.Ingreso(id=uuid4(),sku='hd',cantidad=2,ancho_m='1.8',tipo='partido',partes=['0.6']*3,largo_m='30')
+    caja=op.Despacho(id=uuid4(),sku='hd',cantidad=2,ancho_m='1.8')
     op.enviar(caja,'cali','gerencia',self.db,self.user)
     with self.assertRaises(HTTPException):op.recibir(caja.id,'tunja','administrador',self.db,self.user)
-    op.recibir(caja.id,'cali','administrador',self.db,self.user)
+    from app.db.registro_tables import material_piezas
+    from sqlalchemy import select
+    def recibir(*partes):
+        op.recibir(caja.id,'cali','administrador',self.db,self.user,op.RecepcionCaja(marca='ABC',largo_m=25,partes=list(partes)))
+    with self.assertRaises(HTTPException):recibir('0.5','0.5')
+    with self.assertRaises(HTTPException):op.recibir(caja.id,'cali','administrador',self.db,self.user)
+    self.assertFalse(self.db.execute(select(material_piezas)).first())
+    recibir('0.6','1.2')
+    filas=self.db.execute(select(material_piezas)).mappings().all()
+    self.assertEqual(sorted(x['ancho_mm'] for x in filas),[600,1200])
+    self.assertEqual(sum(not x['recibido'] for x in op.envios('cali','administrador',self.db)),1)
     with self.assertRaises(HTTPException):op.recibir(caja.id,'cali','administrador',self.db,self.user)

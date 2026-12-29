@@ -63,6 +63,8 @@ def piezas_exhibidas(db,sku=None):
   saldo='Saldo desconocido' if r['saldo_cm'] is None else f"{r['saldo_cm']/100:g} m disponibles"
   try: tecnologia=label_for('tecnologias',r['tecnologia_id'])
   except Exception: tecnologia=r['tecnologia_id']
+  if r['material']=='pelicula_seguridad':
+   tecnologia='Seguridad HD' if r['tecnologia_id']=='high_definition_premium' else 'Seguridad · '+tecnologia
   filas.append({'id':r['id'],'sku':r['sku'],'caja':r['caja'],'parte':r['parte'],'ancho_mm':r['ancho_mm'],'saldo_cm':r['saldo_cm'],'estado':r['estado'],'tecnologia_id':r['tecnologia_id'],'opacidad_id':r['opacidad_id'],'material':r['material'],'etiqueta':(ref+" · " if ref else "")+f"Caja {r['caja']} · Parte {r['parte']} · {ancho:g} m ancho · {saldo} · {tecnologia} {r['opacidad_id']}%"})
  return filas
 
