@@ -53,6 +53,82 @@ function errorDe(e: unknown) {
   const d = (e as { detail?: unknown }).detail
   return typeof d === 'string' ? d : 'Revisa las medidas y vuelve a intentarlo.'
 }
+function ExhibirCaja({
+  piezas,
+  actualizar,
+}: {
+  piezas: Pieza[]
+  actualizar: () => void
+}) {
+  const [seleccion, setSeleccion] = useState<string[]>([])
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const disponibles = piezas.filter(
+    (p) => p.estado === 'bodega' && p.saldo_cm !== 0,
+  )
+  if (!disponibles.length) return null
+  const completa = piezas.length === 1
+  const elegidas = completa
+    ? disponibles
+    : disponibles.filter((p) => seleccion.includes(p.id))
+  async function exhibir() {
+    if (busy || !elegidas.length) return
+    setBusy(true)
+    try {
+      await api.post(
+        '/inventario/cajas/exhibir',
+        elegidas.map(({ id, revision }) => ({ id, revision })),
+      )
+      actualizar()
+    } catch (e) {
+      setError(errorDe(e))
+      setBusy(false)
+    }
+  }
+  return (
+    <section className="stock-display">
+      {completa ? (
+        <span>Rollo completo · {medida(disponibles[0].saldo_cm)}</span>
+      ) : (
+        <fieldset disabled={busy}>
+          <legend>Selecciona las partes que vas a exhibir</legend>
+          {disponibles.map((p) => (
+            <label key={p.id}>
+              <input
+                type="checkbox"
+                checked={seleccion.includes(p.id)}
+                onChange={(e) =>
+                  setSeleccion(
+                    e.target.checked
+                      ? [...seleccion, p.id]
+                      : seleccion.filter((id) => id !== p.id),
+                  )
+                }
+              />
+              Parte {p.parte} · {p.ancho_mm / 10} cm × {medida(p.saldo_cm)}
+            </label>
+          ))}
+        </fieldset>
+      )}
+      <button
+        disabled={busy || !elegidas.length}
+        onClick={() => void exhibir()}
+      >
+        {busy
+          ? 'Exhibiendo…'
+          : completa
+            ? 'Exhibir rollo completo'
+            : elegidas.length === 1
+              ? 'Exhibir 1 parte'
+              : elegidas.length
+                ? 'Exhibir ' + elegidas.length + ' partes'
+                : 'Exhibir selección'}
+      </button>
+      {error && <p role="alert">{error}</p>}
+    </section>
+  )
+}
+
 function Parte({
   p,
   admin,
@@ -107,11 +183,7 @@ function Parte({
       </header>
       {admin && (
         <div className="stock-actions">
-          {p.estado === 'bodega' ? (
-            <button disabled={busy} onClick={() => void guardar('exhibir')}>
-              Exhibir esta parte
-            </button>
-          ) : (
+          {p.estado !== 'bodega' && (
             <button
               onClick={() => {
                 setAccion('consumo')
@@ -645,46 +717,76 @@ export default function InventarioPage() {
                 (p) => p.ingreso_id === i.id && (!filtro || p.sku === filtro),
               ),
             )
-            .map((i) => (
-              <details className="stock-box" key={i.id}>
-                <summary>
-                  <div>
-                    <strong>
-                      {[i.datos.marca, i.datos.referencia_caja]
-                        .filter(Boolean)
-                        .map((v, j) => (
-                          <span key={j}>{v} · </span>
-                        ))}
-                      {nombre(
-                        piezas.find((p) => p.ingreso_id === i.id)?.sku || '',
-                      )}
-                    </strong>
-                    <small>
-                      {i.datos.cantidad} cajas ·{' '}
-                      {i.datos.tipo === 'entero'
-                        ? 'Enteras'
-                        : `${i.datos.partes.length} partes por caja`}{' '}
-                      · {i.datos.ancho_m} m de ancho
-                    </small>
-                  </div>
-                  <span>
-                    {new Date(i.created_at).toLocaleDateString('es-CO')}
-                  </span>
-                </summary>
-                {piezas
-                  .filter((p) => p.ingreso_id === i.id)
-                  .map((p) => (
-                    <div key={p.id}>
-                      <small className="stock-box-label">Caja {p.caja}</small>
-                      <Parte
-                        p={p}
-                        admin={admin}
-                        actualizar={() => setRev((n) => n + 1)}
-                      />
+            .map((i) => {
+              const grupo = piezas.filter((p) => p.ingreso_id === i.id)
+              const disponibles = grupo.filter(
+                (p) => p.estado === 'bodega' && p.saldo_cm !== 0,
+              )
+              return (
+                <details className="stock-box" key={i.id}>
+                  <summary>
+                    <div>
+                      <strong>
+                        {[i.datos.marca, i.datos.referencia_caja]
+                          .filter(Boolean)
+                          .map((v, j) => (
+                            <span key={j}>{v} · </span>
+                          ))}
+                        {nombre(
+                          piezas.find((p) => p.ingreso_id === i.id)?.sku || '',
+                        )}
+                      </strong>
+                      <small>
+                        {i.datos.cantidad}{' '}
+                        {i.datos.cantidad === 1 ? 'caja' : 'cajas'} ·{' '}
+                        {i.datos.tipo === 'entero'
+                          ? 'Rollo completo'
+                          : `${i.datos.partes.length} partes por caja`}{' '}
+                        · {i.datos.ancho_m} m de ancho
+                      </small>
                     </div>
-                  ))}
-              </details>
-            ))}
+                    <span>
+                      {new Date(i.created_at).toLocaleDateString('es-CO')}
+                      <strong className="stock-open">
+                        {admin && disponibles.length
+                          ? grupo.length === 1
+                            ? 'Exhibir rollo'
+                            : 'Exhibir partes'
+                          : 'Ver detalle'}
+                      </strong>
+                    </span>
+                  </summary>
+                  {Array.from(new Set(grupo.map((p) => p.caja))).map(
+                    (numero) => {
+                      const partes = grupo.filter((p) => p.caja === numero)
+                      return (
+                        <div key={numero}>
+                          {i.datos.cantidad > 1 && (
+                            <small className="stock-box-label">
+                              Caja {numero}
+                            </small>
+                          )}
+                          {admin && (
+                            <ExhibirCaja
+                              piezas={partes}
+                              actualizar={() => setRev((n) => n + 1)}
+                            />
+                          )}
+                          {partes.map((p) => (
+                            <Parte
+                              key={p.id}
+                              p={p}
+                              admin={admin}
+                              actualizar={() => setRev((n) => n + 1)}
+                            />
+                          ))}
+                        </div>
+                      )
+                    },
+                  )}
+                </details>
+              )
+            })}
           {!ingresos.length && (
             <p className="stock-empty">Aún no hay cajas registradas.</p>
           )}

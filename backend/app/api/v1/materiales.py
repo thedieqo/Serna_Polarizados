@@ -73,3 +73,29 @@ def ingresar(p:Ingreso,db=Depends(get_db),identity=Depends(get_current_identity)
 @router.put('/{ident}',dependencies=[Depends(administrador),Depends(require_write_access)])
 def mover(ident:UUID,p:Movimiento,db=Depends(get_db),identity=Depends(get_current_identity)):
  r=materiales.mover(db,ident,p,identity.email);db.commit();return r
+
+class ParteExhibicion(BaseModel):
+    id: UUID
+    revision: int = Field(ge=1)
+
+@router.post('/exhibir', dependencies=[Depends(administrador), Depends(require_write_access)])
+def exhibir(partes: list[ParteExhibicion], db=Depends(get_db), identity=Depends(get_current_identity)):
+    if not 1 <= len(partes) <= 12 or len({p.id for p in partes}) != len(partes):
+        raise HTTPException(422, 'Selecciona entre una y doce partes distintas.')
+    try:
+        caja = None
+        for parte in sorted(partes, key=lambda p: p.id):
+            pieza = db.execute(select(material_piezas).where(
+                material_piezas.c.id == str(parte.id)).with_for_update()).mappings().first()
+            if not pieza or pieza['saldo_cm'] == 0:
+                raise HTTPException(409, 'Pieza no disponible. Actualiza el inventario.')
+            origen = (pieza['ingreso_id'], pieza['caja'])
+            if caja is not None and origen != caja:
+                raise HTTPException(422, 'Selecciona partes de una misma caja.')
+            caja = origen
+            materiales.mover(db, parte.id, Movimiento(revision=parte.revision, tipo='exhibir'), identity.email)
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    return {'exhibidas': len(partes)}

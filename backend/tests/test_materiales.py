@@ -24,6 +24,24 @@ class MaterialTests(TestCase):
   self.assertEqual([f['parte'] for f in filas],[2,2])
   self.assertIn('Prueba · C-09',filas[0]['etiqueta'])
   self.assertIn('30 m disponibles',filas[0]['etiqueta'])
+
+ def test_exhibir_seleccion(self):
+  from app.api.v1.materiales import exhibir,ParteExhibicion
+  from app.services.materiales import piezas_exhibidas
+  from types import SimpleNamespace
+  self.load()
+  self.db.commit()
+  partes=[ParteExhibicion(id=k,revision=1) for k in self.db.scalars(select(piezas.c.id).order_by(piezas.c.caja,piezas.c.parte))]
+  usuario=SimpleNamespace(email='test@example.org')
+  with self.assertRaises(HTTPException):exhibir([partes[0],partes[3]],self.db,usuario)
+  self.assertEqual(piezas_exhibidas(self.db),[])
+  exhibir([partes[0],partes[2]],self.db,usuario)
+  self.assertEqual([p['parte'] for p in piezas_exhibidas(self.db)],[1,3])
+  self.assertTrue(all(p['saldo_cm']==3000 for p in piezas_exhibidas(self.db)))
+  with self.assertRaises(HTTPException):exhibir([partes[0],partes[1]],self.db,usuario)
+  self.assertEqual(len(piezas_exhibidas(self.db)),2)
+  exhibir([partes[1]],self.db,usuario)
+  self.assertEqual(len(piezas_exhibidas(self.db)),3)
  def test_medidas(self):
   for kw in [dict(partes=['0.5']*3),dict(tipo='entero'),dict(largo_m=None),dict(partes=['-0.6','1.2','1.2'])]:
    with self.subTest(kw=kw),self.assertRaises(ValidationError):Ingreso(**(self.data|kw))
