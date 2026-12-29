@@ -14,6 +14,8 @@ def administrador(rol=Depends(require_role_access)):
  if rol!='administrador':raise HTTPException(403,'El administrador de sede registra el material.')
 class Ingreso(BaseModel):
  model_config=ConfigDict(extra='forbid')
+ marca:str|None=Field(None,min_length=1,max_length=60)
+ referencia_caja:str|None=Field(None,min_length=1,max_length=50)
  id:UUID
  sku:str=Field(min_length=1,max_length=160)
  cantidad:int=Field(ge=1,le=100)

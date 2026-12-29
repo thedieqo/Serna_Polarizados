@@ -41,6 +41,10 @@ export interface RegistroVehiculoInput {
 export interface DetalleVidrioInput {
   vidrio_id: string;
   panel?: string | null;
+  producto_factura?: string | null;
+  opacidad_factura_id?: string;
+  ancho_cm?: number;
+  largo_cm?: number;
   producto_solicitado?: string | null;
   tecnologia_id: string;
   opacidad_id: string;

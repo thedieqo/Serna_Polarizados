@@ -18,11 +18,19 @@ const root=path.resolve(__dirname,'..'), esbuild=require(root+'/node_modules/esb
  assert(!w.document.querySelector('input[type=email]'))
  assert(!text.includes('Agregar medio de pago'))
  w.document.querySelector('.intake-confirm input').click()
- for(const value of ['pieza1','uno']){
+ for(const value of ['pieza1','uno','20']){
  const select=w.document.querySelector('option[value="'+value+'"]').parentElement
  select.value=value;select.dispatchEvent(new w.Event('change',{bubbles:true}));await wait()
  }
+ for(const name of ['ancho_cm','largo_cm']){
+ const input=w.document.querySelector('input[name="'+name+'"]')
+ Object.getOwnPropertyDescriptor(w.HTMLInputElement.prototype,'value').set.call(input,'40')
+ input.dispatchEvent(new w.Event('input',{bubbles:true}));await wait()
+ }
  btn('Generar resumen').click();await wait()
+ assert.equal(w.enviado.detalles[0].ancho_cm,40)
+ assert.equal(w.enviado.detalles[0].opacidad_factura_id,'20')
+ assert.equal(w.enviado.detalles[0].producto_factura,producto)
  assert.equal(w.enviado.pagos.length,0)
  assert.equal(w.enviado.detalles[0].producto_solicitado,producto)
  assert.equal(w.enviado.detalles[0].material_sku,'hd:20:polarizado')

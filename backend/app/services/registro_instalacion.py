@@ -170,6 +170,12 @@ def _insert_instalacion(
     desglose['revision_pagos'] = 0
     desglose['vendedor']=db.info.get('vendedor')
     desglose['plan_vidrios'] = [d.model_dump() for d in payload.detalles]
+    if any((d.material_sku or '').startswith('material-') for d in payload.detalles):
+        from app.db.registro_tables import inventario
+        for fila in desglose['plan_vidrios']:
+            if (fila.get('material_sku') or '').startswith('material-'):
+                real = db.execute(select(inventario).where(inventario.c.sku == fila['material_sku'])).mappings().one()
+                fila.update(tecnologia_id=real['tecnologia_id'], opacidad_id=real['opacidad_id'], pelicula_seguridad=real['material']=='pelicula_seguridad')
     desglose['mano_obra_estimada'] = desglose.get('mano_obra', [])
     desglose['mano_obra'] = []
     if referido:
@@ -258,6 +264,7 @@ def guardar_registro(
     if payload.detalles and payload.estado != 'recepcion':
         from app.services import materiales
         from app.services.materiales import validar_pieza_exhibida, normalizar_sku
+        consumos = {}
         for detalle in payload.detalles:
             sku = normalizar_sku(detalle.material_sku) or normalizar_sku(f"{detalle.tecnologia_id}:{detalle.opacidad_id}:{'pelicula_seguridad' if detalle.pelicula_seguridad else 'polarizado'}")
             if not detalle.pieza_id:
@@ -266,7 +273,11 @@ def guardar_registro(
                     raise RegistroConflictError('MATERIAL_PENDIENTE', 'Selecciona el material exhibido para cada vidrio')
                 raise RegistroConflictError('MATERIAL_NO_EXHIBIDO', 'No hay material exhibido compatible en esta sede. Ve a Inventario para exhibir una pieza.')
             try:
-                validar_pieza_exhibida(db, detalle.pieza_id, sku, 1, bloquear=True)
+                cantidad = 2 if detalle.vidrio_id in ('laterales_delanteros','laterales_traseros') else 1
+                consumos[detalle.pieza_id] = consumos.get(detalle.pieza_id, 0) + (detalle.largo_cm or 0) * cantidad
+                pieza = validar_pieza_exhibida(db, detalle.pieza_id, sku, max(1, consumos[detalle.pieza_id]), bloquear=True)
+                if detalle.ancho_cm and detalle.ancho_cm * 10 > pieza['ancho_mm']:
+                    raise ValueError('El corte supera el ancho de la pieza exhibida.')
             except ValueError as exc:
                 raise RegistroConflictError('MATERIAL_NO_DISPONIBLE', str(exc)) from exc
     try:

@@ -17,6 +17,13 @@ class MaterialTests(TestCase):
  def load(self,**kw):
   p=Ingreso(**(self.data|kw));ingresar(self.db,p,'admin');return self.db.execute(select(piezas)).mappings().first()
  def saldo(self,p):return self.db.execute(select(piezas.c.saldo_cm).where(piezas.c.id==p['id'])).scalar_one()
+ def test_exhibidas_con_marca_y_caja(self):
+  from app.services.materiales import piezas_exhibidas
+  self.load(marca='Prueba',referencia_caja='C-09',abierto=True,partes_exhibidas=[2])
+  filas=piezas_exhibidas(self.db)
+  self.assertEqual([f['parte'] for f in filas],[2,2])
+  self.assertIn('Prueba · C-09',filas[0]['etiqueta'])
+  self.assertIn('30 m disponibles',filas[0]['etiqueta'])
  def test_medidas(self):
   for kw in [dict(partes=['0.5']*3),dict(tipo='entero'),dict(largo_m=None),dict(partes=['-0.6','1.2','1.2'])]:
    with self.subTest(kw=kw),self.assertRaises(ValidationError):Ingreso(**(self.data|kw))

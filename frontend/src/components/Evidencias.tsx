@@ -27,61 +27,66 @@ export default function Camara() {
   const [mensaje, msg] = useState(''),
     [busy, b] = useState(false)
   const [datos] = useState(() => new URLSearchParams(location.hash.slice(1)))
-  async function enviar(file: File) {
+  async function enviar(files: File[]) {
     b(true)
-    msg('Subiendo foto…')
-    try {
-      const foto = await comprimir(file)
-      const r = await fetch(
-        API_BASE_URL +
-          '/captura/' +
-          encodeURIComponent(datos.get('s') || '') +
-          '/' +
-          encodeURIComponent(datos.get('id') || ''),
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ foto, token: datos.get('t') }),
-          referrerPolicy: 'no-referrer',
-          credentials: 'omit',
-        },
-      )
-      if (!r.ok) {
-        const d = await r.json()
-        throw Error(
-          typeof d.detail === 'string'
-            ? d.detail
-            : 'Revisa el QR o selecciona otra foto.',
+    const errores: string[] = []
+    for (const [indice, file] of files.entries()) {
+      msg(`Subiendo foto ${indice + 1} de ${files.length}…`)
+      try {
+        const foto = await comprimir(file)
+        const r = await fetch(
+          API_BASE_URL +
+            '/captura/' +
+            encodeURIComponent(datos.get('s') || '') +
+            '/' +
+            encodeURIComponent(datos.get('id') || ''),
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ foto, token: datos.get('t') }),
+            referrerPolicy: 'no-referrer',
+            credentials: 'omit',
+          },
+        )
+        if (!r.ok) {
+          const d = await r.json()
+          throw Error(
+            typeof d.detail === 'string'
+              ? d.detail
+              : 'Revisa el QR o selecciona otra foto.',
+          )
+        }
+      } catch (e) {
+        errores.push(
+          file.name +
+            ' · ' +
+            (e instanceof Error ? e.message : 'No se pudo subir.'),
         )
       }
-      msg('Foto guardada. Puedes añadir otra.')
-    } catch (e) {
-      msg(
-        e instanceof Error
-          ? e.message
-          : 'No se pudo subir la foto. Inténtalo de nuevo.',
-      )
-    } finally {
-      b(false)
     }
+    b(false)
+    msg(
+      `Fotos guardadas: ${files.length - errores.length} de ${files.length}. ${errores.join(' ')}`,
+    )
   }
   return (
     <main className="captura-bp">
       <SelectorTema />
       <strong>BlackPol</strong>
       <h1>Fotos del vehículo</h1>
-      {['Tomar foto', 'Elegir de la galería'].map((texto, i) => (
+      {['Tomar foto', 'Elegir varias fotos de la galería'].map((texto, i) => (
         <label key={texto}>
           {texto}
           <input
             type="file"
             disabled={busy}
             accept="image/*"
+            multiple={i === 1}
             capture={i ? undefined : 'environment'}
             onChange={(e) => {
-              const f = e.target.files?.[0]
+              const f = Array.from(e.target.files || [])
               e.target.value = ''
-              if (f) void enviar(f)
+              if (f.length) void enviar(f)
             }}
           />
         </label>

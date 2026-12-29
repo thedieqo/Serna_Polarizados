@@ -144,10 +144,20 @@ class FlujoQRTests(TestCase):
   p['cliente'].update(documento='RESERVADO',email=None)
   p['detalles'][0]['instalador_id']=worker
   p['detalles'][0]['producto_solicitado']=caso.datos['productos'][0]
+  p['detalles'][0].update(producto_factura='Polarizado High definition',opacidad_factura_id='20',ancho_cm=50,largo_cm=120)
   p=asignar_material(caso.db,p)
+  for ancho,largo in [(153,100),(50,1000)]:
+   mal=dict(p,detalles=[dict(p['detalles'][0],ancho_cm=ancho,largo_cm=largo)])
+   if largo==1000:
+    mal['detalles'].append(dict(mal['detalles'][0],vidrio_id='luneta'))
+   with self.assertRaisesRegex(RegistroConflictError,'ancho|suficiente'):
+    guardar_registro(caso.db,RegistroInstalacionCreate(**mal),sede='el-carmen')
   r=guardar_registro(caso.db,RegistroInstalacionCreate(**p),sede='el-carmen')
   d=caso.db.scalar(select(instalaciones.c.desglose_precios).where(instalaciones.c.id==r.instalacion_id))
   self.assertEqual(d['cobro']['saldo_cop'],320000)
   self.assertEqual(d['plan_vidrios'][0]['producto_solicitado'],caso.datos['productos'][0])
   self.assertTrue(d['plan_vidrios'][0]['pieza_id'])
+  self.assertEqual(d['plan_vidrios'][0]['producto_factura'],'Polarizado High definition')
+  self.assertEqual(d['plan_vidrios'][0]['opacidad_factura_id'],'20')
+  self.assertEqual(d['plan_vidrios'][0]['largo_cm'],120)
   self.assertEqual(pendientes('el-carmen',0,caso.db)['registros'],[])

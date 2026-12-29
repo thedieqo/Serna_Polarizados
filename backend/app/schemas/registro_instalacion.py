@@ -165,6 +165,10 @@ class VehiculoRegistroInput(InputModel):
 class DetalleVidrioInput(InputModel):
     vidrio_id: str
     panel: str | None = None
+    producto_factura: str | None = None
+    opacidad_factura_id: str | None = None
+    ancho_cm: float | None = Field(None, gt=0, le=500)
+    largo_cm: int | None = Field(None, gt=0, le=100000)
     producto_solicitado: str | None = Field(default=None, max_length=160)
     tecnologia_id: str
     opacidad_id: str
@@ -226,6 +230,13 @@ class DetalleVidrioInput(InputModel):
 
     @model_validator(mode="after")
     def validate_panel_for_vidrio(self):
+        from app.core.catalogo_productos import LABELS
+        if self.producto_factura is not None and self.producto_factura not in LABELS:
+            raise ValueError("Tecnología de factura no válida")
+        if self.opacidad_factura_id is not None and self.opacidad_factura_id not in OPACIDAD_IDS:
+            raise ValueError("Opacidad de factura no válida")
+        if (self.ancho_cm is None) != (self.largo_cm is None):
+            raise ValueError("Completa ancho y largo del corte")
         if self.pelicula_seguridad and self.vidrio_id not in ('laterales_delanteros', 'laterales_traseros'):
             raise ValueError('La película de seguridad adicional solo aplica a laterales')
         if self.grupo and self.vidrio_id not in ('laterales_delanteros', 'laterales_traseros'):
@@ -236,7 +247,7 @@ class DetalleVidrioInput(InputModel):
             raise ValueError("Solo el techo solar doble admite panel")
         if self.material_sku not in (None, ""):
             esperado = f"{self.tecnologia_id}:{self.opacidad_id}:{'pelicula_seguridad' if self.pelicula_seguridad else 'polarizado'}"
-            if self.material_sku != esperado:
+            if self.material_sku != esperado and not (self.pieza_id and self.material_sku.startswith("material-")):
                 raise ValueError("El material seleccionado no coincide con la tecnología y opacidad del vidrio")
         if self.pieza_id and not self.material_sku:
             raise ValueError("Selecciona el material de la pieza exhibida")

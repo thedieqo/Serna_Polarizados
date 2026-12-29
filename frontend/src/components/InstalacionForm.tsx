@@ -234,7 +234,11 @@ export default function InstalacionForm({ onCancel, recepcion, onIniciada }: { o
     iniciar_proceso: true,
     detalles: detalles.flatMap<DetalleVidrioInput>((detalle) => {
       const sku = detalle.material_sku || skuDe(detalle)
-      const base = { ...detalle, producto_solicitado: detalle.producto_solicitado || null, pieza_id: detalle.pieza_id || null, material_sku: sku || null }
+      const factura = detalle.producto_factura || detalle.producto_solicitado
+      const comercial = catalogos?.productos?.find(p=>p.label===factura)
+      const personalizado = sku?.startsWith('material-')
+      const base = { ...detalle, producto_factura: factura || null,
+        ...(personalizado ? {tecnologia_id: comercial?.tecnologia_id || '', opacidad_id: detalle.opacidad_factura_id || ''} : {}), producto_solicitado: detalle.producto_solicitado || null, pieza_id: detalle.pieza_id || null, material_sku: sku || null }
       return detalle.vidrio_id === 'cuatro_laterales'
         ? ['laterales_delanteros', 'laterales_traseros'].map(vidrio => ({ ...base, vidrio_id: vidrio, panel: null, grupo: 'cuatro_laterales' as const }))
         : [{ ...base, panel: detalle.panel || null, grupo: null }]
@@ -473,10 +477,10 @@ export default function InstalacionForm({ onCancel, recepcion, onIniciada }: { o
           <div className="space-y-3">
             {detalles.map((detalle, indice) => {
               const paneles = panelesPara(detalle.vidrio_id)
-              const productoSel = catalogos?.productos?.find(p => p.label === detalle.producto_solicitado)
+              const productoSel = catalogos?.productos?.find(p => p.label === (detalle.producto_factura || detalle.producto_solicitado))
               const precioPendiente = productoSel && !productoSel.tarifable
               return (
-                <article key={indice} className="rounded-xl border border-gray-200 p-4 bg-slate-50/40">
+                <article key={indice} className="rounded-xl border border-gray-200 p-4 bg-transparent">
                   <div className="flex items-center justify-between gap-3 mb-3">
                     <p className="text-sm font-medium text-gray-900">Vidrio {indice + 1}</p>
                     <button type="button" disabled={detalles.length === 1 || campoDeshabilitado} onClick={() => { setDetalles((prev) => prev.filter((_, i) => i !== indice)); limpiarResumen() }} className="text-sm text-red-700 disabled:text-gray-300">Quitar</button>
@@ -489,10 +493,27 @@ export default function InstalacionForm({ onCancel, recepcion, onIniciada }: { o
                         {catalogos?.vidrios.map((vidrio) => <option key={vidrio.id} value={vidrio.id}>{vidrio.label}</option>)}
                       </select>
                     </label>
-                    <label className="text-sm">Tecnología de factura
+                    <label className="text-sm">{recepcion ? "Tecnología del QR" : "Tecnología de factura"}
                       <select required={!!recepcion} disabled={campoDeshabilitado} value={detalle.producto_solicitado || ''} onChange={(e) => updateDetalle(indice, { producto_solicitado: e.target.value })} className="mt-1 block w-full rounded-md border-gray-300 px-3 py-2 border disabled:bg-gray-100">
                         <option value="">Seleccionar tecnología</option>
                         {catalogos?.productos?.filter(p=>!recepcion||recepcion.datos.productos.includes(p.label)).map((p) => <option key={p.id} value={p.label}>{p.label}</option>)}
+                      </select>
+                    </label>
+                    {recepcion && <label className="text-sm">Tecnología de factura
+                      <select required disabled={campoDeshabilitado} className="mt-1 block w-full rounded-md border px-3 py-2"
+                        value={detalle.producto_factura ?? 'mantener'}
+                        onChange={e=>updateDetalle(indice,{producto_factura:e.target.value==='mantener'?null:e.target.value})}>
+                        <option value="mantener">Mantener tecnología</option>
+                        <optgroup label="Cambiar tecnología">
+                          {catalogos?.productos?.filter(p=>p.label!==detalle.producto_solicitado).map(p=><option key={p.id} value={p.label}>{p.label}</option>)}
+                        </optgroup>
+                      </select>
+                    </label>}
+                    <label className="text-sm">Opacidad de factura
+                      <select required disabled={campoDeshabilitado} className="mt-1 block w-full rounded-md border px-3 py-2"
+                        value={detalle.opacidad_factura_id || ''} onChange={e=>updateDetalle(indice,{opacidad_factura_id:e.target.value})}>
+                        <option value="">Seleccionar</option>
+                        {catalogos?.opacidades.map(o=><option key={o.id} value={o.id}>{o.label}</option>)}
                       </select>
                     </label>
                     {paneles.length > 0 && <label className="text-sm">Panel
@@ -509,10 +530,10 @@ export default function InstalacionForm({ onCancel, recepcion, onIniciada }: { o
                     </label>
                     <div className="text-sm">
                       <p className="text-gray-500">Tecnología real</p>
-                      <p className="mt-1 px-3 py-2 border border-gray-200 rounded-md bg-gray-50 min-h-[42px]">{!detalle.pieza_id ? "Por elegir" : (catalogos?.tecnologias||[]).find(t=>t.id===detalle.tecnologia_id)?.label || 'Se define con el material'}</p>
+                      <p className="mt-1 px-3 py-2 border border-gray-200 rounded-md bg-gray-50 min-h-[42px]">{!detalle.pieza_id ? "Por elegir" : (catalogos?.tecnologias||[]).find(t=>t.id===detalle.tecnologia_id)?.label || detalle.tecnologia_id}</p>
                     </div>
                     <div className="text-sm">
-                      <p className="text-gray-500">Opacidad</p>
+                      <p className="text-gray-500">Opacidad real</p>
                       <p className="mt-1 px-3 py-2 border border-gray-200 rounded-md bg-gray-50 min-h-[42px]">{detalle.pieza_id && detalle.opacidad_id ? `${detalle.opacidad_id}%` : 'Se define con el material'}</p>
                     </div>
                     {['cuatro_laterales', 'laterales_delanteros', 'laterales_traseros'].includes(detalle.vidrio_id) && <label className="text-sm">Película de seguridad
@@ -521,6 +542,16 @@ export default function InstalacionForm({ onCancel, recepcion, onIniciada }: { o
                         <option value="si">Con película de seguridad</option>
                       </select>
                     </label>}
+                    {(['ancho_cm','largo_cm'] as const).map(campo=>{
+                      const pieza = catalogos?.piezas_exhibidas?.find(p=>p.id===detalle.pieza_id)
+                      const ancho = campo==='ancho_cm'
+                      return <label key={campo} className="text-sm">{ancho?'Ancho':'Largo'} por vidrio (cm)
+                        <input type="number" name={campo} required disabled={campoDeshabilitado}
+                          min={ancho?0.1:1} step={ancho?0.1:1} max={ancho?(pieza?.ancho_mm || 5000)/10:pieza?.saldo_cm ?? 100000}
+                          className="mt-1 block w-full rounded-md border px-3 py-2" value={detalle[campo] ?? ''}
+                          onChange={e=>updateDetalle(indice,{[campo]:e.target.value?Number(e.target.value):undefined})}/>
+                      </label>
+                    })}
                     <label className="text-sm">Instalador
                       <select onFocus={()=>void actualizarInstaladores()} required disabled={campoDeshabilitado} value={detalle.instalador_id} onChange={(e) => updateDetalle(indice, { instalador_id: e.target.value })} className="mt-1 block w-full rounded-md border-gray-300 px-3 py-2 border disabled:bg-gray-100">
                         <option value="">Seleccionar</option>
@@ -614,7 +645,7 @@ export default function InstalacionForm({ onCancel, recepcion, onIniciada }: { o
       {preview && (
         <details className="mt-6 border-t border-gray-200 pt-6">
           <summary>Ver resumen de la instalación</summary>
-          {recepcion&&detalles.map((d,i)=><p key={i}>Vidrio {i+1} · Factura: {d.producto_solicitado} · Material: {catalogos?.piezas_exhibidas?.find(x=>x.id===d.pieza_id)?.etiqueta}</p>)}
+          {recepcion&&detalles.map((d,i)=><p key={i}>Vidrio {i+1} · QR: {d.producto_solicitado} · Factura: {d.producto_factura || d.producto_solicitado} {d.opacidad_factura_id}% · {d.ancho_cm} × {d.largo_cm} cm por vidrio · Material: {catalogos?.piezas_exhibidas?.find(x=>x.id===d.pieza_id)?.etiqueta}</p>)}
           <p className="text-sm text-gray-600 mt-1">Vista previa generada; no se guardó información.</p>
 
           <dl className="mt-4 grid grid-cols-1 md:grid-cols-2 gap-3 text-sm">

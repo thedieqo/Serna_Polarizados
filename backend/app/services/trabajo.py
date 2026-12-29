@@ -50,6 +50,8 @@ def opciones(desglose):
             resultado.append({'slot':f'{i}:{key}', 'vidrio':label,'tipo':tipo, 'sku':sku,
                 'tecnologia_id':d['tecnologia_id'], 'opacidad':d['opacidad_id'], 'material':material,
                 'valor_cop':tarifa,'opcional':opcional, 'asignado_id':d.get('instalador_id') if len(d.get('instalador_id',''))==36 else None,
+                'ancho_cm':None if opcional else d.get('ancho_cm'),
+                'largo_cm':None if opcional else d.get('largo_cm'),
                 'pieza_id':d.get('pieza_id'), 'producto_solicitado':d.get('producto_solicitado')})
     return resultado
 
