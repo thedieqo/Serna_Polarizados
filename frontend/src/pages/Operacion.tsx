@@ -95,27 +95,45 @@ type Envio = {numero?:number;total?:number;recibido?:string;caja:{id:string;sku:
 function CheckIn({envio,actualizar}:{envio:Envio;actualizar:()=>void}){
  const [alerta,msg]=useState(''),[busy,b]=useState(false),[n,dividir]=useState(1)
  const caja=envio.caja
+ const marca=caja.marca || 'Spectra'
+ const total=Math.round(Number(caja.ancho_m)*1000)
+ const [anchos,setAnchos]=useState<string[]>([])
+ const mm=anchos.map(x=>Math.round(Number(x)*10))
+ const falta=total-mm.reduce((s,x)=>s+x,0)
+ const cm=(valor:number)=>(valor/10).toLocaleString('es-CO')+' cm'
  async function confirmar(e:FormEvent<HTMLFormElement>){
   const f=datos(e)
-  if(busy)return
-  const partes=n===1?[caja.ancho_m]:f.getAll('parte').map(String)
-  if(partes.reduce((s,x)=>s+Math.round(Number(x)*1000),0)!==Math.round(Number(caja.ancho_m)*1000)){
-   msg('Los anchos deben sumar '+caja.ancho_m+' m.');return
-  }
+  if(busy || (n>1 && falta!==0))return
+  const partes=n===1?[caja.ancho_m]:mm.map(x=>String(x/1000))
   b(true)
-  try{await api.post('/operacion/envios/'+caja.id,envio.numero?{marca:f.get('marca'),largo_m:f.get('metros'),partes}:undefined);actualizar()}
+  try{await api.post('/operacion/envios/'+caja.id,envio.numero?{marca,largo_m:f.get('metros'),partes}:undefined);actualizar()}
   catch(e){msg(error(e));b(false)}
  }
- return <details><summary>Recibir caja</summary><form onSubmit={confirmar}>
- {envio.numero && <>
- <label>Marca<input name="marca" maxLength={60} required/></label>
- <label>Metros lineales<input name="metros" type="number" min="0.01" step="0.01" max="1000" required/></label>
- <label>División<select value={n} onChange={e=>dividir(Number(e.target.value))}>{Array.from({length:12},(_,i)=><option key={i} value={i+1}>{i===0?'Completa':(i+1)+' partes'}</option>)}</select></label>
- {n>1&&Array.from({length:n},(_,i)=><label key={i}>Ancho parte {i+1} (m)<input name="parte" type="number" min="0.001" step="0.001" max={caja.ancho_m} required/></label>)}
- <p>La caja ingresará a bodega. Puedes exhibir sus partes desde Inventario.</p>
- </>}
- {alerta&&<p role="alert">{alerta}</p>}
- <button disabled={busy}>Confirmar recepción y sumar al inventario</button></form></details>
+ return <details><summary>Recibir caja</summary>
+  <form className="bp-recibir" onSubmit={confirmar} onChange={()=>msg('')}>
+   {envio.numero && <>
+    <label>Metros lineales<input name="metros" placeholder="Ej. 30" inputMode="decimal" type="number" min="0.01" step="0.01" max="1000" required/></label>
+    <label>División<select value={n} onChange={e=>{
+      const cantidad=Number(e.target.value)
+      dividir(cantidad)
+      setAnchos(Array(cantidad).fill(''))
+    }}>
+     {Array.from({length:12},(_,i)=><option key={i} value={i+1}>{i===0?'Completa':(i+1)+' partes'}</option>)}
+    </select></label>
+    {n>1 && <div className="bp-anchos">
+      <small aria-live="polite">Ancho total {cm(total)} · {falta===0?'Medidas completas':(falta>0?'Faltan ':'Sobran ')+cm(Math.abs(falta))}</small>
+      {anchos.map((x,i)=><label key={i}>Parte {i+1} (cm)
+       <input name="parte" type="number" inputMode="decimal" min="0.1" step="0.1" max={total/10} required value={x}
+        onChange={e=>setAnchos(anchos.map((a,j)=>j===i?e.target.value:a))}/>
+      </label>)}
+    </div>}
+   </>}
+   {alerta&&<p role="alert">{alerta}</p>}
+   <footer>{envio.numero&&<small>{marca} · {cm(total)} de ancho</small>}
+    <button disabled={busy || (n>1 && falta!==0)}>{busy?'Guardando…':'Confirmar recepción'}</button>
+   </footer>
+  </form>
+ </details>
 }
 export function Envios({admin,nombre,actualizar}:{admin:boolean,nombre:(sku:string)=>string,actualizar:()=>void}){
  const {data,aviso}=usePanel('/operacion/envios')

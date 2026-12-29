@@ -11,3 +11,24 @@
 .bp-ops a{color:var(--bp-azul, #b1ccf9)}
 .bp-ops button:disabled{opacity:.55}
 .bp-ops input[type=checkbox]{width:18px;height:18px}
+
+.bp-ops form.bp-recibir {
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:16px;
+  max-width:560px;
+}
+.bp-recibir .bp-anchos {
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(min(135px,100%),1fr));
+  gap:12px;
+}
+.bp-recibir :is(.bp-anchos,small,footer,p) {grid-column:1/-1}
+.bp-recibir small {color:var(--bp-secundario,#b9c3d0);font-size:13px}
+.bp-ops .bp-recibir label,.bp-ops .bp-recibir button {margin:0}
+.bp-ops .bp-recibir :is(input,select) {width:100%;min-width:0;height:44px;box-sizing:border-box;font-size:16px}
+.bp-recibir footer {display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+@media(max-width:500px){
+ .bp-ops form.bp-recibir {grid-template-columns:minmax(0,1fr)}
+ .bp-recibir button {width:100%}
+}
