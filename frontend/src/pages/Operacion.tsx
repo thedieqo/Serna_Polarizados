@@ -1,3 +1,4 @@
+import EntradaQR from './EntradaQR'
 import SelectorTema from '../components/Tema'
 import {useState,useEffect,type FormEvent} from 'react'
 import api from '../services/api'
@@ -18,7 +19,7 @@ function usePanel(url:string){
   try{await api.request({url:path,method:put?'put':'post',data:body});msg(path.includes('/factura/')?'Solicitud guardada. Pendiente de Siigo.':'Registro guardado.');refrescar(x=>x+1)}
   catch(e){msg(error(e))}finally{b(false)}
  }
- return {data:estado?.url===url?estado.data:null,enviar,busy,aviso:mensaje&&<p role="status">{mensaje}</p>}
+ return {actualizar:()=>refrescar(x=>x+1),data:estado?.url===url?estado.data:null,enviar,busy,aviso:mensaje&&<p role="status">{mensaje}</p>}
 }
 
 export function PersonalQR(){
@@ -37,14 +38,35 @@ export function PersonalQR(){
  }
  return <main className="bp-ops"><div className="bp-tema-asistencia"><SelectorTema/></div><h2>Asistencia · {sedes.find(s=>s.id===sede)?.nombre}</h2>
  {listo?<><Marcacion sede={sede}/><button onClick={async()=>{await supabase?.auth.signOut({scope:'local'});set(false)}}>Cambiar cuenta</button></>:<button onClick={entrar}>Ingresar con Google</button>}
- <p role="alert">{fallo}</p><a href="/" onClick={()=>sessionStorage.removeItem('qr-personal')}>Volver al portal</a></main>
+ <p role="alert">{fallo}</p><a href="/" onClick={()=>{sessionStorage.removeItem('qr-personal');sessionStorage.removeItem('entrada-'+sede)}}>Volver al portal</a></main>
 }
 function Marcacion({sede}:{sede:string}){
  const ruta='/personal-qr/'+sede
  const {data:d,enviar,busy,aviso}=usePanel(ruta)
+ const codigo=sessionStorage.getItem('entrada-'+sede)
+ const [localizando,esperar]=useState(false)
+ const [problema,alertar]=useState('')
+ function marcar(){
+  if(!navigator.geolocation)return alertar('Abre el enlace en un navegador con ubicación disponible.')
+  esperar(true);alertar('')
+  navigator.geolocation.getCurrentPosition(async ({coords})=>{
+    try{
+     await enviar(ruta+'/marca/entrada',{codigo,latitud:coords.latitude,longitud:coords.longitude,precision:coords.accuracy})
+    }finally{esperar(false)}
+  },()=>{esperar(false);alertar('No se obtuvo tu ubicación. Activa el permiso de ubicación y vuelve a intentarlo.')},
+  {enableHighAccuracy:true,maximumAge:0,timeout:15000})
+ }
+ if(codigo)return <>{aviso}{d&&<><h3>{d.nombre}</h3>
+ {d.entrada?<><p role="status">Entrada registrada · {d.entrada.hora} · {d.entrada.tarde?'Tarde':'A tiempo'}</p><a href={'/asistencia?sede='+encodeURIComponent(sede)} onClick={()=>sessionStorage.removeItem('entrada-'+sede)}>Ir al portal del empleado</a></>:<>
+ <p>Hora prevista · {d.hora}</p>
+ <p>Al marcar se guardarán tu hora y ubicación de este momento para que Dirección General verifique tu llegada.</p>
+ <button disabled={busy||localizando} onClick={marcar}>{busy?'Registrando…':localizando?'Obteniendo ubicación…':'Registrar entrada'}</button>
+ {problema&&<p role="alert">{problema}</p>}</>}
+ </>}</>
  return <>{aviso}{d&&<><h3>{d.nombre}</h3><p>{hoy()} · Llegada prevista {d.hora}</p>
  <p>Entrada {d.entrada?.hora||'—'} · Salida {d.salida?.hora||'—'}</p>
- {!d.salida&&<button disabled={busy} onClick={()=>enviar(ruta+'/marca/'+(d.entrada?'salida':'entrada'))}>{d.entrada?'Registrar salida':'Registrar entrada'}</button>}
+ {!d.entrada&&<p>Escanea el QR de entrada de tu sede.</p>}
+ {d.entrada&&!d.salida&&<button disabled={busy} onClick={()=>enviar(ruta+'/marca/salida')}>Registrar salida</button>}
  {['administrador','instalador','instalador_ppf'].includes(d.perfil)&&<details><summary>Cuenta de cobro</summary>
  <form onSubmit={e=>{const f=datos(e);void enviar(ruta+'/cuenta',{...Object.fromEntries(f),monto:Number(f.get('monto'))})}}>
  <p>{d.perfil==='administrador'?'Solo comisión':'Instalaciones · Sin básico'}</p>
@@ -53,18 +75,25 @@ function Marcacion({sede}:{sede:string}){
  <button disabled={busy}>Enviar a Dirección General</button></form></details>}</>}</>
 }
 
+function PanelEntrada(){
+ const [abierto,abrir]=useState(false)
+ return <details onToggle={e=>abrir(e.currentTarget.open)}><summary>Mostrar QR de entrada</summary>{abierto&&<EntradaQR/>}</details>
+}
+
 export function EquipoSede({admin=false}:{admin?:boolean}){
  const [dia,fecha]=useState(hoy)
- const {data:d,enviar,busy,aviso}=usePanel('/operacion/equipo?dia='+dia)
- return <section className="bp-ops"><h2>Equipo y horarios</h2>{aviso}{d&&<>
+ const {data:d,enviar,busy,aviso,actualizar}=usePanel('/operacion/equipo?dia='+dia)
+ return <section className="bp-ops"><h2>Empleados</h2>
+ {admin&&<PanelEntrada/>}{aviso}{d&&<>
  {admin&&<details><summary>Horario de llegada y capacidad de agenda</summary>
  <form key={JSON.stringify(d.config)} onSubmit={e=>{const f=datos(e);void enviar('/operacion/config',{...Object.fromEntries(f)},true)}}>
  <label>Entrada<input name="llegada" type="time" required defaultValue={d.config.llegada}/></label>
  {Object.entries({cupos:'Carros en simultáneo',intervalo:'Entre llegadas (min)',duracion:'Duración (min)'}).map(([k,v])=><label key={k}>{v}<input type="number" name={k} defaultValue={d.config[k]} min={1} max={k==='cupos'?100:1440} required/></label>)}
  <button disabled={busy}>Guardar horario</button></form></details>}
- <label>Asistencia<input type="date" value={dia} onChange={e=>fecha(e.target.value)}/></label>
+ <label>Asistencia<input type="date" value={dia} onChange={e=>fecha(e.target.value)}/></label><button onClick={actualizar}>Actualizar asistencia</button>
  {d.equipo.map((p:any)=><details key={p.id}><summary>{p.nombre} · {p.entrada?.hora||'Sin entrada'} {p.entrada?.tarde?'· Tarde':''} {p.salida?'· Salida '+p.salida.hora:''}</summary>
  <p>Hora prevista {p.entrada?.prevista||p.hora}</p>
+ {!admin&&p.entrada&&(p.entrada.ubicacion?<p><a target="_blank" rel="noopener noreferrer" href={`https://www.google.com/maps/search/?api=1&query=${p.entrada.ubicacion.latitud},${p.entrada.ubicacion.longitud}`}>Ver llegada en Google Maps ↗</a> · Precisión aproximada {Math.ceil(p.entrada.ubicacion.precision)} m</p>:<p>Entrada sin ubicación registrada.</p>)}
  {admin&&<form key={JSON.stringify(p.permiso)} onSubmit={e=>{const f=datos(e);void enviar('/operacion/permiso',{...Object.fromEntries(f),empleado:p.id,dias:f.getAll('dias').map(Number)},true)}}>
  <label>Permiso desde<input name="inicio" type="date" defaultValue={p.permiso?.inicio||dia} required/></label><label>Hasta<input name="fin" type="date" defaultValue={p.permiso?.fin||dia} required/></label>
  <label>Entrada autorizada<input type="time" name="hora" required defaultValue={p.permiso?.hora||p.hora}/></label>

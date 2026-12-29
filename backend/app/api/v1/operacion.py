@@ -1,3 +1,5 @@
+import secrets
+from fastapi import Response
 from datetime import date,datetime,time,timedelta
 from typing import Literal
 from uuid import UUID, uuid5
@@ -57,20 +59,58 @@ def horario(db,sede,ident,hoy):
         return permiso['hora']
     return config(db,sede)['llegada']
 
+class EntradaQR(BaseModel):
+    model_config = ConfigDict(extra='forbid', allow_inf_nan=False)
+    codigo: str = Field(pattern=r'^[A-Za-z0-9_-]{32}$')
+    latitud: float = Field(ge=-90, le=90)
+    longitud: float = Field(ge=-180, le=180)
+    precision: float = Field(gt=0)
+
+@router.post('/operacion/qr-entrada', dependencies=write)
+def qr_entrada(response: Response, sede=Depends(require_sede), rol=Depends(require_role_access), db=Depends(get_db)):
+    exigir(rol == 'administrador')
+    response.headers['Cache-Control'] = 'no-store'
+    if db.bind.dialect.name == 'postgresql':
+        db.execute(text('SELECT pg_advisory_xact_lock(hashtext(:s))'), {'s':'entrada:'+sede})
+    ahora = datetime.now(zona).timestamp()
+    activos = leer(db,sede,'qr_entrada','vigentes',True) or {}
+    activos = {k:v for k,v in activos.items() if v>ahora}
+    codigo = next((k for k,v in activos.items() if v>ahora+45),None)
+    if codigo is None:
+        codigo = secrets.token_urlsafe(24)
+        activos[codigo] = ahora+90
+        guardar(db,sede,'qr_entrada','vigentes',activos,True)
+    db.commit()
+    return dict(codigo=codigo, renueva_ms=max(1000,int((activos[codigo]-ahora-45)*1000)+100),sede=sede)
+
+def lectura_entrada(db,sede,clave,mapa=False):
+    dato=leer(db,sede,'entrada',clave)
+    if dato and not mapa:
+        return {k:v for k,v in dato.items() if k!='ubicacion'}
+    return dato
+
 @router.get('/personal-qr/{sede}')
 def ficha(sede:str,p=Depends(personal),db=Depends(get_soporte_db)):
     hoy=datetime.now(zona).date()
     clave=f"{hoy}:{p['id']}"
     return dict(nombre=p['nombre'],perfil=p['perfil'],hora=horario(db,sede,p['id'],hoy),
-        entrada=leer(db,sede,'entrada',clave),salida=leer(db,sede,'salida',clave))
+        entrada=lectura_entrada(db,sede,clave),salida=leer(db,sede,'salida',clave))
 
 @router.post('/personal-qr/{sede}/marca/{tipo}',dependencies=write)
-def marca(sede:str,tipo:Literal['entrada','salida'],p=Depends(personal),db=Depends(get_soporte_db)):
+def marca(sede:str,tipo:Literal['entrada','salida'],p=Depends(personal),db=Depends(get_soporte_db),registro:EntradaQR|None=None):
     ahora=datetime.now(zona)
     clave=f"{ahora.date()}:{p['id']}"
+    extra={}
+    if tipo=='entrada':
+        activos=leer(db,sede,'qr_entrada','vigentes') or {}
+        if not registro or activos.get(registro.codigo,0)<=ahora.timestamp():
+            raise HTTPException(409,'El QR venció o no corresponde a la sede. Escanea el código actual.')
+        if leer(db,sede,'entrada',clave):
+            raise HTTPException(409,'Ya registraste la entrada de hoy.')
+        extra['ubicacion']=registro.model_dump(exclude={'codigo'})
     if tipo=='salida' and not leer(db,sede,'entrada',clave):raise HTTPException(409,'Primero registra tu entrada.')
     hora=horario(db,sede,p['id'],ahora.date())
-    guardar(db,sede,tipo,clave,dict(nombre=p['nombre'],hora=ahora.strftime('%H:%M'),fecha=ahora.isoformat(),prevista=hora,
+    guardar(db,sede,tipo,clave,dict(**extra,nombre=p['nombre'],hora=ahora.strftime('%H:%M'),fecha=ahora.isoformat(),prevista=hora,
         tarde=tipo=='entrada' and ahora.strftime('%H:%M')>hora))
     db.commit()
     return {'ok':True}
@@ -90,7 +130,7 @@ def estado(dia:date,sede=Depends(require_sede),rol=Depends(require_role_access),
     exigir(rol in ('administrador','gerencia'))
     personas=db.execute(select(equipo.c.id,equipo.c.nombre).where(equipo.c.activo.is_(True),equipo.c.sede==sede).order_by(equipo.c.nombre))
     return dict(config=config(db,sede),equipo=[dict(id=i,nombre=n,hora=horario(db,sede,i,dia),
-        entrada=leer(db,sede,'entrada',f'{dia}:{i}'),salida=leer(db,sede,'salida',f'{dia}:{i}'),
+        entrada=lectura_entrada(db,sede,f'{dia}:{i}',rol=='gerencia'),salida=leer(db,sede,'salida',f'{dia}:{i}'),
         permiso=leer(db,sede,'permiso',i)) for i,n in personas],
         cuentas=list(registros(db,sede,'cuenta').values()) if rol=='gerencia' else [])
 

@@ -30,7 +30,7 @@ type Tab = 'horarios' | 'informes' | 'caja' | 'pendientes' | 'mantenimiento' | '
 
 const navItems: Array<{ id: Tab; label: string }> = [
   {id:'informes',label:'Informes'},
-  {id:'horarios',label:'Equipo y horarios'},
+  {id:'horarios',label:'Empleados'},
   {id:'pendientes',label:'Pendientes'},
   {id:'mantenimiento',label:'Control de acceso'},
   {id:'agenda',label:'Agenda'},

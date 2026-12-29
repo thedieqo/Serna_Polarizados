@@ -37,10 +37,24 @@ class Operacion(TestCase):
  def test_asistencia(self):
     with self.assertRaises(HTTPException):op.marca('cali','salida',self.p,self.db)
     op.permiso(op.Permiso(empleado=self.id,inicio=self.hoy,fin=self.hoy,hora='11:30',dias=[self.hoy.weekday()]),'cali','administrador',self.db)
-    op.marca('cali','entrada',self.p,self.db)
     with self.assertRaises(HTTPException):op.marca('cali','entrada',self.p,self.db)
+    qr=op.qr_entrada(op.Response(),'cali','administrador',self.db)
+    registro=op.EntradaQR(codigo=qr['codigo'],latitud=4.4,longitud=-75.2,precision=12)
+    with self.assertRaises(HTTPException):op.marca('tunja','entrada',self.p,self.db,registro)
+    op.marca('cali','entrada',self.p,self.db,registro)
+    with self.assertRaises(HTTPException):op.marca('cali','entrada',self.p,self.db,registro)
+    self.assertNotIn('ubicacion',op.ficha('cali',self.p,self.db)['entrada'])
+    self.assertNotIn('ubicacion',op.estado(self.hoy,'cali','administrador',self.db)['equipo'][0]['entrada'])
+    self.assertEqual(op.estado(self.hoy,'cali','gerencia',self.db)['equipo'][0]['entrada']['ubicacion'],registro.model_dump(exclude={'codigo'}))
     op.marca('cali','salida',self.p,self.db)
     self.assertEqual(op.ficha('cali',self.p,self.db)['entrada']['prevista'],'11:30')
+ def test_qr_vencido(self):
+    with self.assertRaises(HTTPException):op.qr_entrada(op.Response(),'cali','instalador',self.db)
+    token=op.qr_entrada(op.Response(),'cali','administrador',self.db)['codigo']
+    op.guardar(self.db,'cali','qr_entrada','vigentes',{token:1},True)
+    r=op.EntradaQR(codigo=token,latitud=4,longitud=-75,precision=10)
+    with self.assertRaises(HTTPException):op.marca('cali','entrada',self.p,self.db,r)
+    self.assertIsNone(op.ficha('cali',self.p,self.db)['entrada'])
  def test_cuentas(self):
     c=op.Cuenta(inicio=self.hoy,fin=self.hoy,concepto='Trabajo',monto=50000)
     op.cuenta('cali',c,self.p,self.db)
