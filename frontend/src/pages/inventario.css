@@ -11,3 +11,17 @@
 .stock-display fieldset label:has(:checked) {border-color:currentColor}
 .stock-display input[type=checkbox] {width:18px;height:18px;margin:0}
 .stock-display button {margin:0}
+
+.stock-views {display:flex;flex-wrap:wrap;gap:4px}
+.stock-views button {border:1px solid transparent;background:transparent;color:inherit}
+.stock-views button[aria-pressed=true] {background:var(--bp-panel,#1c222c);color:var(--bp-texto,#e9ecf0);border-color:var(--bp-borde,#343f51);font-weight:600}
+.stock-groups {background:var(--bp-panel,#1c222c);border-radius:18px;padding:0 18px}
+.stock-groups .stock-box {margin:0;padding:0;background:none;border-radius:0}
+.stock-groups .stock-box+.stock-box {border-top:1px solid var(--bp-borde,#343f51)}
+.stock-groups .stock-box>summary {padding:17px 0;flex-direction:row;align-items:center;gap:12px}
+.stock-groups .stock-box>summary span {margin-left:auto;white-space:nowrap;font-size:14px}
+.stock-groups .stock-box>summary::after {content:'';width:7px;height:7px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg);margin:0 4px;flex:none}
+.stock-groups .stock-box[open]>summary::after {transform:rotate(225deg)}
+.stock-lot {padding:16px 0;border-top:1px solid var(--bp-borde,#343f51)}
+.stock-lot .stock-display {border:0;padding:0;margin:12px 0}
+.stock-lot details summary {font-size:13px;cursor:pointer}

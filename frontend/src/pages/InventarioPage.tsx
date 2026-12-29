@@ -381,8 +381,52 @@ export default function InventarioPage() {
       m.material === 'pelicula_seguridad'
         ? 'Seguridad HD'
         : m.tecnologia
-    return `${label} · ${m.opacidad_id} % · ${m.material === 'polarizado' ? 'Polarizado' : 'Seguridad'}`
+    const tipo = m.material === 'polarizado' ? 'Polarizado' : 'Seguridad'
+    return [
+      label,
+      m.opacidad_id + ' %',
+      label.toLowerCase().includes(tipo.toLowerCase()) ? '' : tipo,
+    ]
+      .filter(Boolean)
+      .join(' · ')
   }
+  const [vista, elegirVista] = useState<'bodega' | 'exhibido' | 'agotado'>(
+    'bodega',
+  )
+  const cajas = new Map<string, Pieza[]>()
+  const porIngreso = new Map(ingresos.map((i) => [i.id, i]))
+  for (const pieza of piezas) {
+    if (filtro && pieza.sku !== filtro) continue
+    const clave = pieza.ingreso_id + '-' + pieza.caja
+    if (!cajas.has(clave)) cajas.set(clave, [])
+    cajas.get(clave)!.push(pieza)
+  }
+  const grupos = new Map<
+    string,
+    { clave: string; todas: Pieza[]; visibles: Pieza[] }[]
+  >()
+  let bodega = 0,
+    exhibido = 0,
+    agotado = 0
+  for (const [clave, todas] of cajas) {
+    const almacenadas = todas.filter(
+      (p) => p.estado === 'bodega' && p.saldo_cm !== 0,
+    )
+    const activas = todas.filter(
+      (p) => ['exhibido', 'exhibida'].includes(p.estado) && p.saldo_cm !== 0,
+    )
+    const vacias = todas.filter((p) => p.saldo_cm === 0)
+    if (almacenadas.length) bodega++
+    exhibido += activas.length
+    agotado += vacias.length
+    const visibles =
+      vista === 'bodega' ? almacenadas : vista === 'exhibido' ? activas : vacias
+    if (!visibles.length) continue
+    const sku = todas[0].sku
+    if (!grupos.has(sku)) grupos.set(sku, [])
+    grupos.get(sku)!.push({ clave, todas, visibles })
+  }
+  const actualizar = () => setRev((n) => n + 1)
   return (
     <section className="stock">
       <header className="stock-heading">
@@ -680,22 +724,32 @@ export default function InventarioPage() {
       ) : (
         <>
           <div className="stock-overview">
-            <span>
-              <b>{piezas.filter((p) => p.estado === 'bodega').length}</b> rollos
-              o partes en bodega
-            </span>
-            <span>
-              <b>
-                {
-                  piezas.filter(
-                    (p) =>
-                      p.estado === 'exhibido' &&
-                      (p.saldo_cm === null || p.saldo_cm > 0),
-                  ).length
-                }
-              </b>{' '}
-              en uso
-            </span>
+            <div
+              className="stock-views"
+              role="group"
+              aria-label="Estado del material"
+            >
+              <button
+                aria-pressed={vista === 'bodega'}
+                onClick={() => elegirVista('bodega')}
+              >
+                Bodega · {bodega} {bodega === 1 ? 'caja' : 'cajas'}
+              </button>
+              <button
+                aria-pressed={vista === 'exhibido'}
+                onClick={() => elegirVista('exhibido')}
+              >
+                Material exhibido · {exhibido}
+              </button>
+              {(agotado > 0 || vista === 'agotado') && (
+                <button
+                  aria-pressed={vista === 'agotado'}
+                  onClick={() => elegirVista('agotado')}
+                >
+                  Agotado · {agotado}
+                </button>
+              )}
+            </div>
             <select
               aria-label="Filtrar material"
               value={filtro}
@@ -711,85 +765,87 @@ export default function InventarioPage() {
                 ))}
             </select>
           </div>
-          {ingresos
-            .filter((i) =>
-              piezas.some(
-                (p) => p.ingreso_id === i.id && (!filtro || p.sku === filtro),
-              ),
-            )
-            .map((i) => {
-              const grupo = piezas.filter((p) => p.ingreso_id === i.id)
-              const disponibles = grupo.filter(
-                (p) => p.estado === 'bodega' && p.saldo_cm !== 0,
+          <div className="stock-groups" key={vista}>
+            {Array.from(grupos)
+              .sort(([a], [b]) =>
+                nombre(a).localeCompare(nombre(b), 'es', { numeric: true }),
               )
-              return (
-                <details className="stock-box" key={i.id}>
-                  <summary>
-                    <div>
-                      <strong>
-                        {[i.datos.marca, i.datos.referencia_caja]
-                          .filter(Boolean)
-                          .map((v, j) => (
-                            <span key={j}>{v} · </span>
-                          ))}
-                        {nombre(
-                          piezas.find((p) => p.ingreso_id === i.id)?.sku || '',
-                        )}
-                      </strong>
-                      <small>
-                        {i.datos.cantidad}{' '}
-                        {i.datos.cantidad === 1 ? 'caja' : 'cajas'} ·{' '}
-                        {i.datos.tipo === 'entero'
-                          ? 'Rollo completo'
-                          : `${i.datos.partes.length} partes por caja`}{' '}
-                        · {i.datos.ancho_m} m de ancho
-                      </small>
-                    </div>
-                    <span>
-                      {new Date(i.created_at).toLocaleDateString('es-CO')}
-                      <strong className="stock-open">
-                        {admin && disponibles.length
-                          ? grupo.length === 1
-                            ? 'Exhibir rollo'
-                            : 'Exhibir partes'
-                          : 'Ver detalle'}
-                      </strong>
-                    </span>
-                  </summary>
-                  {Array.from(new Set(grupo.map((p) => p.caja))).map(
-                    (numero) => {
-                      const partes = grupo.filter((p) => p.caja === numero)
+              .map(([sku, lotes]) => {
+                const cantidad =
+                  vista === 'bodega'
+                    ? lotes.length
+                    : lotes.reduce((total, l) => total + l.visibles.length, 0)
+                const unidad = vista === 'bodega' ? 'caja' : 'pieza'
+                return (
+                  <details className="stock-box" key={sku}>
+                    <summary>
+                      <strong>{nombre(sku)}</strong>
+                      <span>
+                        {cantidad} {unidad}
+                        {cantidad !== 1 ? 's' : ''}
+                      </span>
+                    </summary>
+                    {lotes.map(({ clave, todas, visibles }) => {
+                      const p = visibles[0],
+                        i = porIngreso.get(p.ingreso_id)
+                      const referencia =
+                        i?.datos.referencia_caja ||
+                        p.ingreso_id.slice(0, 8).toUpperCase()
+                      const puedeExhibir = admin && vista === 'bodega'
+                      const piezasDetalle = visibles.map((parte) => (
+                        <Parte
+                          key={parte.id}
+                          p={parte}
+                          admin={admin}
+                          actualizar={actualizar}
+                        />
+                      ))
                       return (
-                        <div key={numero}>
-                          {i.datos.cantidad > 1 && (
-                            <small className="stock-box-label">
-                              Caja {numero}
-                            </small>
+                        <div className="stock-lot" key={clave}>
+                          <small>
+                            {[
+                              i?.datos.marca,
+                              referencia,
+                              i && i.datos.cantidad > 1 ? 'Caja ' + p.caja : '',
+                              i
+                                ? new Date(i.created_at).toLocaleDateString(
+                                    'es-CO',
+                                  )
+                                : '',
+                            ]
+                              .filter(Boolean)
+                              .join(' · ')}
+                          </small>
+                          {puedeExhibir ? (
+                            <>
+                              <ExhibirCaja
+                                piezas={todas}
+                                actualizar={actualizar}
+                              />
+                              <details>
+                                <summary>Historial y ajustes</summary>
+                                {piezasDetalle}
+                              </details>
+                            </>
+                          ) : (
+                            piezasDetalle
                           )}
-                          {admin && (
-                            <ExhibirCaja
-                              piezas={partes}
-                              actualizar={() => setRev((n) => n + 1)}
-                            />
-                          )}
-                          {partes.map((p) => (
-                            <Parte
-                              key={p.id}
-                              p={p}
-                              admin={admin}
-                              actualizar={() => setRev((n) => n + 1)}
-                            />
-                          ))}
                         </div>
                       )
-                    },
-                  )}
-                </details>
-              )
-            })}
-          {!ingresos.length && (
-            <p className="stock-empty">Aún no hay cajas registradas.</p>
-          )}
+                    })}
+                  </details>
+                )
+              })}
+            {!grupos.size && (
+              <p className="stock-empty">
+                {vista === 'bodega'
+                  ? 'Sin cajas en bodega'
+                  : vista === 'exhibido'
+                    ? 'Sin material exhibido'
+                    : 'Sin material agotado'}
+              </p>
+            )}
+          </div>
           <details className="stock-history">
             <summary>Consumo acumulado por material</summary>
             {materiales
